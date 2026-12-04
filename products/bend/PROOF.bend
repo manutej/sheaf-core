@@ -337,3 +337,74 @@ def Laws.holds_iff_consistent(v):
       {==}
     case Main.Inconclusive{}:
       {==}
+
+# T1b  A.classify.mono -- widening the loop tolerance never turns a consistent verdict inconsistent.
+# Motives (tests/proof/from_to_injective.bend style): Empty exactly at the clashing constructor.
+def bmot(b: Bool) -> Type:
+  match b:
+    case True{}:
+      Unit
+    case False{}:
+      Empty
+
+def true_ne_false(e: {True{} == False{} : Bool}) -> Empty:
+  %e : bmot(_)
+  Unit{}
+
+def cmot(v: Main.Verdict) -> Type:
+  match v:
+    case Main.Consistent{}:
+      Empty
+    case Main.FixableNodes{}:
+      Unit
+    case Main.LoopConflict{}:
+      Unit
+    case Main.Underdetermined{}:
+      Unit
+    case Main.Inconclusive{}:
+      Unit
+
+def fix_ne_cons(e: {Main.FixableNodes{} == Main.Consistent{} : Main.Verdict}) -> Empty:
+  %e : cmot(_)
+  Unit{}
+
+def loop_ne_cons(e: {Main.LoopConflict{} == Main.Consistent{} : Main.Verdict}) -> Empty:
+  %e : cmot(_)
+  Unit{}
+
+# Nat.is_ge is antitone in its second argument: below tc stays below tc + k.
+# Joint induction on c and tc (Nat.add recurses on its first argument, so add(1+tp, k) = 1+add(tp, k)).
+def ge_mono(c: Nat, tc: Nat, k: Nat, e: {Nat.is_ge(c, tc) == False{} : Bool}) -> {Nat.is_ge(c, Nat.add(tc, k)) == False{} : Bool}:
+  match c:
+    case 0n:
+      match tc:
+        case 0n:
+          Empty.absurd({Nat.is_ge(0n, Nat.add(0n, k)) == False{} : Bool}, true_ne_false(e))
+        case 1n+tp:
+          {==}
+    case 1n+cp:
+      match tc:
+        case 0n:
+          Empty.absurd({Nat.is_ge(1n+cp, Nat.add(0n, k)) == False{} : Bool}, true_ne_false(e))
+        case 1n+tp:
+          ge_mono(cp, tp, k, e)
+
+# the Bool core: if the loop comparison can only go from False to False, Consistent is preserved
+def mono_core(co: Bool, co2: Bool, dov: Bool, h: {co == False{} : Bool} -> {co2 == False{} : Bool}, e: {Main.loops(False{}, co, dov) == Main.Consistent{} : Main.Verdict}) -> {Main.loops(False{}, co2, dov) == Main.Consistent{} : Main.Verdict}:
+  match co:
+    case True{}:
+      Empty.absurd({Main.loops(False{}, co2, dov) == Main.Consistent{} : Main.Verdict}, loop_ne_cons(e))
+    case False{}:
+      match co2:
+        case True{}:
+          Empty.absurd({Main.loops(False{}, True{}, dov) == Main.Consistent{} : Main.Verdict}, true_ne_false(h({==})))
+        case False{}:
+          match dov:
+            case False{}:
+              {==}
+            case True{}:
+              Empty.absurd({Main.loops(False{}, False{}, True{}) == Main.Consistent{} : Main.Verdict}, fix_ne_cons(e))
+
+# classify(T, T, F, ..) computes to loops(F, is_ge(c, tc), is_ge(d, td)) on both sides
+def Laws.mono_tolerance(c, tc, k, d, td, e):
+  mono_core(Nat.is_ge(c, tc), Nat.is_ge(c, Nat.add(tc, k)), Nat.is_ge(d, td), e2 => ge_mono(c, tc, k, e2), e)

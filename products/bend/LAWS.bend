@@ -2,7 +2,8 @@
 # Law ids mirror products/laws (the typed ontology); the same ids name the Haskell properties and Rust tests.
 # Status: the 16 laws up to fixable_iff_disc were checked ALL PROOFS CHECK by an independent review seat
 # (seat 1, Bend 2.0.39 from source, 2026-11-02) after three mechanical fixes; consistent_iff and holds_iff_consistent
-# were added afterwards and are UNCHECKED until products/gates/atom_gate.sh runs. Open claims live in OPEN.bend.
+# were added afterwards, and mono_tolerance (T1b) after that; all three are UNCHECKED until products/gates/atom_gate.sh
+# runs. Open claims live in OPEN.bend.
 
 import Base
 import ./main.bend as Main
@@ -130,3 +131,14 @@ law consistent_iff:
 law holds_iff_consistent:
   for v: Main.Verdict
   {Spec.is_holds(Main.to_receipt(True{}, v)) == Spec.is_consistent(v) : Bool}
+
+# A.classify.mono (T1b, moved from OPEN.bend) -- widening the loop tolerance never makes a consistent verdict
+# inconsistent. UNCHECKED: proved in PROOF.bend via ge_mono (Nat.is_ge antitone in its second argument).
+law mono_tolerance:
+  for c: Nat
+  for tc: Nat
+  for k: Nat
+  for d: Nat
+  for td: Nat
+  for e: {Main.classify(True{}, True{}, False{}, c, tc, d, td) == Main.Consistent{} : Main.Verdict}
+  {Main.classify(True{}, True{}, False{}, c, Nat.add(tc, k), d, td) == Main.Consistent{} : Main.Verdict}

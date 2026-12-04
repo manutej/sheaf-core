@@ -395,7 +395,7 @@ pub fn laws() -> Vec<Law> {
     law!("A.classify.xonly", Atom, Stage(Classify), Formal, Proposed,
         "x-only evidence never yields a loop conflict.", ev["xonly_no_loop"], from[], parent Some("S.classify.total")),
     law!("A.classify.mono", Atom, Stage(Classify), Formal, Proposed,
-        "Raising the loop tolerance never turns consistent into loop conflict (a theorem needing a Nat.is_ge monotonicity lemma; in OPEN.bend until proved).", ev["mono_tolerance"], from[], parent Some("S.classify.total")),
+        "Raising the loop tolerance never turns consistent into loop conflict (a theorem: proved in PROOF.bend through the ge_mono lemma, Nat.is_ge antitone in its second argument; UNCHECKED until the Mac gate).", ev["mono_tolerance"], from[], parent Some("S.classify.total")),
     law!("A.classify.circ-only", Atom, Stage(Classify), Formal, Proposed,
         "The loop decision reads only whether the max circulation clears its tolerance.", ev["circ_only"], from[], parent Some("S.classify.total")),
     law!("A.classify.loop-iff", Atom, Stage(Classify), Formal, Proposed,

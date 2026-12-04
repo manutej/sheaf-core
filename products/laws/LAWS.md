@@ -295,7 +295,7 @@ G11 [Types] root
 | A.classify.uncertified | Classify | Formal | Not certified -> inconclusive, whatever the evidence. |  | sound_uncertified |
 | A.classify.undetermined | Classify | Formal | Certified, boundary given, not unique -> underdetermined. |  | undetermined |
 | A.classify.xonly | Classify | Formal | x-only evidence never yields a loop conflict. |  | xonly_no_loop |
-| A.classify.mono | Classify | Formal | Raising the loop tolerance never turns consistent into loop conflict (a theorem needing a Nat.is_ge monotonicity lemma; in OPEN.bend until proved). |  | mono_tolerance |
+| A.classify.mono | Classify | Formal | Raising the loop tolerance never turns consistent into loop conflict (a theorem: proved in PROOF.bend through the ge_mono lemma, Nat.is_ge antitone in its second argument; UNCHECKED until the Mac gate). |  | mono_tolerance |
 | A.classify.circ-only | Classify | Formal | The loop decision reads only whether the max circulation clears its tolerance. |  | circ_only |
 | A.classify.loop-iff | Classify | Formal | Certified and bounded: LoopConflict exactly when the input is not x-only and the max circulation clears its tolerance. |  | loop_iff_circ |
 | A.classify.disc-iff | Classify | Formal | Certified and bounded: FixableNodes exactly when discord clears its tolerance and no loop fires (added after mutation testing). |  | fixable_iff_disc |
@@ -382,7 +382,7 @@ G11 [Types] root
 | A.classify.uncertified | 1 of 1 | sound_uncertified |
 | A.classify.undetermined | 1 of 1 | undetermined |
 | A.classify.xonly | 1 of 1 | xonly_no_loop |
-| A.classify.mono | 0 of 1 | mono_tolerance |
+| A.classify.mono | 1 of 1 | mono_tolerance |
 | A.classify.circ-only | 1 of 1 | circ_only |
 | A.classify.loop-iff | 1 of 1 | loop_iff_circ |
 | A.classify.disc-iff | 1 of 1 | fixable_iff_disc |

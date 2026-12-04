@@ -6,7 +6,7 @@ Every ticket: goal · acceptance · forbidden. Every ticket forbids editing `cra
 | id | goal | acceptance |
 |---|---|---|
 | T0 | Run `products/gates/atom_gate.sh` on the Mac; fix only PROOF.bend / main.bend syntax if the two new laws (consistent_iff, holds_iff_consistent) fail | exit 0; ledger lines HOLDS for every step; laws.lock written |
-| T1b | Prove mono_tolerance (OPEN.bend): Nat.is_ge lemma, then move the law back into LAWS.bend | ALL PROOFS CHECK with it included; A.classify.mono backed 1 of 1 |
+| T1b | DRAFTED (UNCHECKED, awaits Mac gate): Prove mono_tolerance (OPEN.bend): Nat.is_ge lemma, then move the law back into LAWS.bend | ALL PROOFS CHECK with it included; A.classify.mono backed 1 of 1 |
 | T2 | Bend + Haskell + Rust for the remaining Formal leaves of Classify/Judge: h0_map_conflict (adds MapConflict) | formal_ids_match passes; MapConflict mutant killed |
 | T3 | Circulate atoms: circ_exact_zero, circ_linear (signed values as Bool+Nat), forest_deterministic, rate_loop_closes | backed at all four layers; I.circulate.quantize differential on E2a and S2 fixtures |
 | T4 | Quantize: compare-once, saturate, floor, disc-source (Rust types + properties) | G5 clean-twin fixtures HOLDS in x-mode and w-mode |
