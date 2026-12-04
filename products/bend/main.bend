@@ -19,6 +19,7 @@ type Verdict is Data:
   LoopConflict{}
   Underdetermined{}
   Inconclusive{}
+  MapConflict{}
 
 def nodes(disc_over: Bool) -> Verdict:
   match disc_over:
@@ -53,6 +54,21 @@ def classify(certified: Bool, bounded: Bool, xonly: Bool, circ: Nat, tol_c: Nat,
         case True{}:
           loops(xonly, Nat.is_ge(circ, tol_c), Nat.is_ge(disc, tol_d))
 
+# T2 A.classify.h0-policy: h0_short = certified run whose H0 is below the expected dimension, i.e. the maps
+# themselves admit no section (twisted frames, odd contradiction cycles, non-closing rate loops). It outranks every
+# data verdict, including Underdetermined (a decision for the human signer), and is never a node error.
+# For h0_short = False, decide is classify (decide_conservative), so every classify law carries over.
+def decide(certified: Bool, h0_short: Bool, bounded: Bool, xonly: Bool, circ: Nat, tol_c: Nat, disc: Nat, tol_d: Nat) -> Verdict:
+  match certified:
+    case False{}:
+      Inconclusive{}
+    case True{}:
+      match h0_short:
+        case True{}:
+          MapConflict{}
+        case False{}:
+          classify(True{}, bounded, xonly, circ, tol_c, disc, tol_d)
+
 # Receipt (Touchstone), ordered HOLDS < BROKEN < BLOCKED < HOLE
 # ------------------------------------------------------------
 
@@ -79,6 +95,8 @@ def to_receipt(agree: Bool, v: Verdict) -> Receipt:
           Blocked{}
         case Inconclusive{}:
           Blocked{}
+        case MapConflict{}:
+          Broken{}
 
 def join(a: Receipt, b: Receipt) -> Receipt:
   match a:
@@ -146,6 +164,8 @@ def Verdict.show(v: Verdict) -> String:
       "underdetermined"
     case Inconclusive{}:
       "inconclusive"
+    case MapConflict{}:
+      "map"
 
 def Receipt.show(r: Receipt) -> String:
   match r:
@@ -177,3 +197,5 @@ def main() -> IO(Unit):
     IO.print(Receipt.show(to_receipt(False{}, LoopConflict{})))
     IO.print(Receipt.show(join(Broken{}, Blocked{})))
     IO.print(Receipt.show(join_all(Got{Holds{}, Missing{Got{Holds{}, End{}}}})))
+    IO.print(Verdict.show(decide(True{}, True{}, False{}, False{}, 0n, 1n, 0n, 1n)))
+    IO.print(Receipt.show(to_receipt(True{}, decide(True{}, True{}, True{}, True{}, 0n, 1n, 0n, 1n))))

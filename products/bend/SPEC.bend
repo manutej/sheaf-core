@@ -18,6 +18,8 @@ def not_loop(v: Main.Verdict) -> Type:
       Unit
     case Main.Inconclusive{}:
       Unit
+    case Main.MapConflict{}:
+      Unit
 
 # Observers used to state the exact verdict partition (A.classify.loop-iff, A.classify.disc-iff)
 def is_loop(v: Main.Verdict) -> Bool:
@@ -32,6 +34,8 @@ def is_loop(v: Main.Verdict) -> Bool:
       False{}
     case Main.Inconclusive{}:
       False{}
+    case Main.MapConflict{}:
+      False{}
 
 def is_fixable(v: Main.Verdict) -> Bool:
   match v:
@@ -44,6 +48,8 @@ def is_fixable(v: Main.Verdict) -> Bool:
     case Main.Underdetermined{}:
       False{}
     case Main.Inconclusive{}:
+      False{}
+    case Main.MapConflict{}:
       False{}
 
 # the loop fires: observations exist (not x-only) and the max circulation clears its tolerance
@@ -61,6 +67,8 @@ def is_consistent(v: Main.Verdict) -> Bool:
     case Main.Underdetermined{}:
       False{}
     case Main.Inconclusive{}:
+      False{}
+    case Main.MapConflict{}:
       False{}
 
 def is_holds(r: Main.Receipt) -> Bool:

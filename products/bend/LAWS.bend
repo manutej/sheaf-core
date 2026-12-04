@@ -2,7 +2,7 @@
 # Law ids mirror products/laws (the typed ontology); the same ids name the Haskell properties and Rust tests.
 # Status: the 16 laws up to fixable_iff_disc were checked ALL PROOFS CHECK by an independent review seat
 # (seat 1, Bend 2.0.39 from source, 2026-11-02) after three mechanical fixes; consistent_iff and holds_iff_consistent
-# were added afterwards, and mono_tolerance (T1b) after that; all three are UNCHECKED until products/gates/atom_gate.sh
+# were added afterwards, then mono_tolerance (T1b) and the h0 laws (T2); all of those are UNCHECKED until products/gates/atom_gate.sh
 # runs. Open claims live in OPEN.bend.
 
 import Base
@@ -142,3 +142,40 @@ law mono_tolerance:
   for td: Nat
   for e: {Main.classify(True{}, True{}, False{}, c, tc, d, td) == Main.Consistent{} : Main.Verdict}
   {Main.classify(True{}, True{}, False{}, c, Nat.add(tc, k), d, td) == Main.Consistent{} : Main.Verdict}
+
+# A.classify.h0-policy (T2) -- certified and H0 below expected is MapConflict, whatever the data evidence says:
+# it outranks fixable (never a node error) and loop, and (signer's decision) Underdetermined. UNCHECKED.
+law h0_map_conflict:
+  for b: Bool
+  for x: Bool
+  for c: Nat
+  for tc: Nat
+  for d: Nat
+  for td: Nat
+  {Main.decide(True{}, True{}, b, x, c, tc, d, td) == Main.MapConflict{} : Main.Verdict}
+
+# an uncertified run never claims MapConflict either (A.classify.uncertified lifted to decide). UNCHECKED.
+law h0_needs_cert:
+  for h: Bool
+  for b: Bool
+  for x: Bool
+  for c: Nat
+  for tc: Nat
+  for d: Nat
+  for td: Nat
+  {Main.decide(False{}, h, b, x, c, tc, d, td) == Main.Inconclusive{} : Main.Verdict}
+
+# with H0 as expected, decide is classify: every classify law above holds for decide unchanged. UNCHECKED.
+law decide_conservative:
+  for cert: Bool
+  for b: Bool
+  for x: Bool
+  for c: Nat
+  for tc: Nat
+  for d: Nat
+  for td: Nat
+  {Main.decide(cert, False{}, b, x, c, tc, d, td) == Main.classify(cert, b, x, c, tc, d, td) : Main.Verdict}
+
+# S.judge.map -- with agreeing oracles a MapConflict is a failed claim (BROKEN), never BLOCKED or HOLE. UNCHECKED.
+law map_conflict_broken:
+  {Main.to_receipt(True{}, Main.MapConflict{}) == Main.Broken{} : Main.Receipt}

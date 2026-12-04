@@ -4,7 +4,7 @@ use sheaf_kit::*;
 use Receipt::*;
 
 const R: [Receipt; 4] = [Holds, Broken, Blocked, Hole];
-const V: [Verdict; 5] = [Verdict::Consistent, Verdict::FixableNodes, Verdict::LoopConflict, Verdict::Underdetermined, Verdict::Inconclusive];
+const V: [Verdict; 6] = [Verdict::Consistent, Verdict::FixableNodes, Verdict::LoopConflict, Verdict::Underdetermined, Verdict::Inconclusive, Verdict::MapConflict];
 const B: [bool; 2] = [false, true];
 const N: std::ops::RangeInclusive<u64> = 0..=6;
 
@@ -62,3 +62,15 @@ const F: Cert = Cert { certified: false };
     let golden = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/bridge_full.golden")).unwrap();
     assert_eq!(full_table().join("\n") + "\n", golden);
 }
+
+// T2 A.classify.h0-policy
+const SHORT: Maps = Maps { h0_short: true };
+const OK: Maps = Maps { h0_short: false };
+#[test] fn h0_map_conflict() { for b in B { for x in B { each6(|c, tc, d, td| assert_eq!(decide(T, SHORT, ev(b, x, c, tc, d, td)), Verdict::MapConflict)) } } }
+#[test] fn h0_needs_cert() {
+    for h in B { for b in B { for x in B { each6(|c, tc, d, td| assert_eq!(decide(F, Maps { h0_short: h }, ev(b, x, c, tc, d, td)), Verdict::Inconclusive)) } } }
+}
+#[test] fn decide_conservative() {
+    for k in [T, F] { for b in B { for x in B { each6(|c, tc, d, td| assert_eq!(decide(k, OK, ev(b, x, c, tc, d, td)), classify(k, ev(b, x, c, tc, d, td)))) } } }
+}
+#[test] fn map_conflict_broken() { assert_eq!(to_receipt(true, Verdict::MapConflict), Broken) }

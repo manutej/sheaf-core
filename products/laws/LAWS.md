@@ -222,7 +222,7 @@ G11 [Types] root
 | S.quantize.nonfinite | Quantize | Property | NaN, inf and null report values quantise to BLOCKED, never to 0. |  |  |
 | S.classify.total | Classify | Types | Classify is a total, terminating function to a closed verdict enum (Bend totality checker + Rust closed enum). | A.classify.uncertified, A.classify.undetermined, A.classify.xonly, A.classify.mono, A.classify.circ-only, A.classify.loop-iff, A.classify.disc-iff, A.classify.consistent-iff, A.classify.h0-policy | seat1 S1-16 |
 | S.attribute.projection | Attribute | Property | Attribute only projects: Finding numbers are built through FromReport<T> / FromCirc<T> constructors; there is no public constructor from f64. | A.attribute.loop-blame, A.attribute.fixable, A.attribute.fill, A.attribute.x-only, A.attribute.context-only, A.attribute.ranking |  |
-| S.judge.map | Judge | Formal | Verdict map: consistent -> HOLDS (and only consistent); fixable, loop or map-conflict -> BROKEN; inconclusive or underdetermined -> BLOCKED; two oracles disagreeing -> HOLE. Never averaged. |  | receipt_map_hole, receipt_map_uncertified, holds_iff_consistent |
+| S.judge.map | Judge | Formal | Verdict map: consistent -> HOLDS (and only consistent); fixable, loop or map-conflict -> BROKEN; inconclusive or underdetermined -> BLOCKED; two oracles disagreeing -> HOLE. Never averaged. |  | receipt_map_hole, receipt_map_uncertified, holds_iff_consistent, map_conflict_broken |
 | S.join.monoid | Join | Formal | Join is a bounded join-semilattice on HOLDS < BROKEN < BLOCKED < HOLE: associative, commutative, idempotent, HOLDS the unit, HOLE absorbing. |  | join_assoc, join_comm, join_idem, join_unit_l, join_unit_r, join_hole_absorbs |
 | S.join.cover | Join | Formal | A system verdict is a join over a declared cover; a missing component contributes HOLE (a child can never claim system-level HOLDS). |  | join_cover_missing_is_hole |
 | S.join.is-max | Join | Property | join(a, b) = max(a, b) in the order HOLDS < BROKEN < BLOCKED < HOLE. |  | join_is_max |
@@ -300,7 +300,7 @@ G11 [Types] root
 | A.classify.loop-iff | Classify | Formal | Certified and bounded: LoopConflict exactly when the input is not x-only and the max circulation clears its tolerance. |  | loop_iff_circ |
 | A.classify.disc-iff | Classify | Formal | Certified and bounded: FixableNodes exactly when discord clears its tolerance and no loop fires (added after mutation testing). |  | fixable_iff_disc |
 | A.classify.consistent-iff | Classify | Formal | Certified and bounded: Consistent exactly when no loop fires and discord is below tolerance (seat 2: the Consistent branch was unpinned). |  | consistent_iff |
-| A.classify.h0-policy | Classify | Formal | Certified and h0 < h0_expected -> MapConflict (the maps themselves admit no section), which outranks fixable and is never reported as a node error (seat 1: E3c twisted frames read HOLDS). |  | h0_map_conflict |
+| A.classify.h0-policy | Classify | Formal | Certified and h0 < h0_expected -> MapConflict (the maps themselves admit no section), which outranks fixable and is never reported as a node error (seat 1: E3c twisted frames read HOLDS). |  | h0_map_conflict, h0_needs_cert, decide_conservative |
 | A.attribute.loop-blame | Attribute | Types | A loop finding names a cycle (two or more edges, closed walk), never a single edge as the cause. |  |  |
 | A.attribute.fixable | Attribute | Formal | The fixable set equals {v : incident-discord ticks >= tolerance} over all nodes (complete rankings). |  | fixable_above_tol |
 | A.attribute.ranking | Attribute | Property | Fixable nodes are listed by incident discord descending, ties by entity id. |  | seat3 C20 |
@@ -365,7 +365,7 @@ G11 [Types] root
 | S.ingest.ids-stable | 0 of 1 | ingest_ids_stable |
 | S.encode.index | 0 of 1 | encode_index_bij |
 | S.encode.mode | 0 of 1 | encode_mode |
-| S.judge.map | 3 of 3 | receipt_map_hole, receipt_map_uncertified, holds_iff_consistent |
+| S.judge.map | 4 of 4 | receipt_map_hole, receipt_map_uncertified, holds_iff_consistent, map_conflict_broken |
 | S.join.monoid | 6 of 6 | join_assoc, join_comm, join_idem, join_unit_l, join_unit_r, join_hole_absorbs |
 | S.join.cover | 1 of 1 | join_cover_missing_is_hole |
 | S.diff.keyed | 0 of 1 | diff_keyed |
@@ -387,7 +387,7 @@ G11 [Types] root
 | A.classify.loop-iff | 1 of 1 | loop_iff_circ |
 | A.classify.disc-iff | 1 of 1 | fixable_iff_disc |
 | A.classify.consistent-iff | 1 of 1 | consistent_iff |
-| A.classify.h0-policy | 0 of 1 | h0_map_conflict |
+| A.classify.h0-policy | 3 of 3 | h0_map_conflict, h0_needs_cert, decide_conservative |
 | A.attribute.fixable | 0 of 1 | fixable_above_tol |
 | A.attribute.fill | 0 of 1 | fill_determined |
 | A.explain.loop-blame | 0 of 1 | explain_loop_blame |
@@ -397,10 +397,10 @@ G11 [Types] root
 | P.memory.contradiction-parity | 0 of 1 | contradiction_parity |
 | P.memory.writeback | 0 of 1 | fill_determined |
 | P.recon.rate-loop | 0 of 1 | rate_loop_closes |
-| P.recon.rate-triangle | 0 of 1 | h0_map_conflict |
+| P.recon.rate-triangle | 1 of 1 | h0_map_conflict |
 | P.recon.unit-slip-is-exact | 0 of 1 | slip_is_exact |
 | P.consensus.pairwise-for-loops | 0 of 1 | encode_mode |
-| P.consensus.frame-holonomy | 0 of 1 | h0_map_conflict |
+| P.consensus.frame-holonomy | 1 of 1 | h0_map_conflict |
 | P.consensus.round-diff | 0 of 1 | diff_keyed |
 | P.translation.loop-is-harmonic | 0 of 1 | circ_exact_zero |
 

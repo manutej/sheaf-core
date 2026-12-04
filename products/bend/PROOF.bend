@@ -337,6 +337,8 @@ def Laws.holds_iff_consistent(v):
       {==}
     case Main.Inconclusive{}:
       {==}
+    case Main.MapConflict{}:
+      {==}
 
 # T1b  A.classify.mono -- widening the loop tolerance never turns a consistent verdict inconsistent.
 # Motives (tests/proof/from_to_injective.bend style): Empty exactly at the clashing constructor.
@@ -362,6 +364,8 @@ def cmot(v: Main.Verdict) -> Type:
     case Main.Underdetermined{}:
       Unit
     case Main.Inconclusive{}:
+      Unit
+    case Main.MapConflict{}:
       Unit
 
 def fix_ne_cons(e: {Main.FixableNodes{} == Main.Consistent{} : Main.Verdict}) -> Empty:
@@ -408,3 +412,20 @@ def mono_core(co: Bool, co2: Bool, dov: Bool, h: {co == False{} : Bool} -> {co2 
 # classify(T, T, F, ..) computes to loops(F, is_ge(c, tc), is_ge(d, td)) on both sides
 def Laws.mono_tolerance(c, tc, k, d, td, e):
   mono_core(Nat.is_ge(c, tc), Nat.is_ge(c, Nat.add(tc, k)), Nat.is_ge(d, td), e2 => ge_mono(c, tc, k, e2), e)
+
+# T2 A.classify.h0-policy: each side computes once certified (and h0_short) are fixed
+def Laws.h0_map_conflict(b, x, c, tc, d, td):
+  {==}
+
+def Laws.h0_needs_cert(h, b, x, c, tc, d, td):
+  {==}
+
+def Laws.decide_conservative(cert, b, x, c, tc, d, td):
+  match cert:
+    case True{}:
+      {==}
+    case False{}:
+      {==}
+
+def Laws.map_conflict_broken():
+  {==}

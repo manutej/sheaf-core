@@ -12,7 +12,7 @@ import System.Environment (getArgs)
 import System.Exit (exitFailure)
 
 -- the atoms (transcribable core: first-order ADTs and total functions only)
-data Verdict = Consistent | FixableNodes | LoopConflict | Underdetermined | Inconclusive
+data Verdict = Consistent | FixableNodes | LoopConflict | Underdetermined | Inconclusive | MapConflict
   deriving (Eq, Show, Enum, Bounded)
 data Receipt = Holds | Broken | Blocked | Hole
   deriving (Eq, Ord, Show, Enum, Bounded)
@@ -36,6 +36,13 @@ classify certified bounded xonly c tc d td
   | not bounded = Underdetermined
   | otherwise = loops xonly (c >= tc) (d >= td)
 
+-- T2 A.classify.h0-policy: certified with H0 below expected is MapConflict, ahead of every data verdict
+decide :: Bool -> Bool -> Bool -> Bool -> Nat -> Nat -> Nat -> Nat -> Verdict
+decide certified h0short bounded xonly c tc d td
+  | not certified = Inconclusive
+  | h0short = MapConflict
+  | otherwise = classify True bounded xonly c tc d td
+
 toReceipt :: Bool -> Verdict -> Receipt
 toReceipt False _ = Hole
 toReceipt True v = case v of
@@ -44,6 +51,7 @@ toReceipt True v = case v of
   LoopConflict -> Broken
   Underdetermined -> Blocked
   Inconclusive -> Blocked
+  MapConflict -> Broken
 
 -- written as the Bend match is written (not as `max`), so mutants of either side are comparable
 join :: Receipt -> Receipt -> Receipt
@@ -121,12 +129,23 @@ laws =
   , ("holds_iff_consistent", [ show v | v <- verdicts, (toReceipt True v == Holds) /= (v == Consistent) ])
     -- the join is the max of the order HOLDS < BROKEN < BLOCKED < HOLE (S.join.monoid, stated directly)
   , ("join_is_max", [ show (a, b) | a <- receipts, b <- receipts, join a b /= max a b ])
+    -- T2 A.classify.h0-policy and its receipt
+  , ("h0_map_conflict",
+      [ show (b, x, c, tc, d, td) | b <- bools, x <- bools, c <- nats, tc <- nats, d <- nats, td <- nats
+      , decide True True b x c tc d td /= MapConflict ])
+  , ("h0_needs_cert",
+      [ show (h, b, x, c, tc, d, td) | h <- bools, b <- bools, x <- bools, c <- nats, tc <- nats, d <- nats, td <- nats
+      , decide False h b x c tc d td /= Inconclusive ])
+  , ("decide_conservative",
+      [ show (k, b, x, c, tc, d, td) | k <- bools, b <- bools, x <- bools, c <- nats, tc <- nats, d <- nats, td <- nats
+      , decide k False b x c tc d td /= classify k b x c tc d td ])
+  , ("map_conflict_broken", [ "MapConflict" | toReceipt True MapConflict /= Broken ])
   ]
 
 showV :: Verdict -> String
 showV v = case v of
   Consistent -> "consistent"; FixableNodes -> "fixable"; LoopConflict -> "loop"
-  Underdetermined -> "underdetermined"; Inconclusive -> "inconclusive"
+  Underdetermined -> "underdetermined"; Inconclusive -> "inconclusive"; MapConflict -> "map"
 
 showR :: Receipt -> String
 showR r = case r of Holds -> "HOLDS"; Broken -> "BROKEN"; Blocked -> "BLOCKED"; Hole -> "HOLE"
@@ -144,6 +163,8 @@ table =
   , showR (toReceipt False LoopConflict)
   , showR (join Broken Blocked)
   , showR (joinAll (Got Holds (Missing (Got Holds End))))
+  , showV (decide True True False False 0 1 0 1)
+  , showR (toReceipt True (decide True True True True 0 1 0 1))
   ]
 
 main :: IO ()
@@ -163,12 +184,15 @@ main = do
       when bad exitFailure
     _ -> putStrLn "usage: Laws.hs table|laws" >> exitFailure
 
--- Bridge B, full domain (seat 2 S2-07): every classify input over Bool^3 x {0..6}^4, every toReceipt input, every
--- join input. Must equal `cargo run --bin bridge-table -- full` byte for byte.
+-- Bridge B, full domain (seat 2 S2-07): every classify input over Bool^3 x {0..6}^4, every decide input over Bool^4 x {0..2}^4,
+-- every toReceipt input, every join input. Must equal `cargo run --bin bridge-table -- full` byte for byte.
 fullTable :: [String]
 fullTable =
   [ unwords [b c', b bo, b x, show c, show tc, show d, show td, showV (classify c' bo x c tc d td)]
   | c' <- bools, bo <- bools, x <- bools, c <- nats, tc <- nats, d <- nats, td <- nats ]
+  ++ [ unwords ["decide", b c', b h, b bo, b x, show c, show tc, show d, show td, showV (decide c' h bo x c tc d td)]
+     | c' <- bools, h <- bools, bo <- bools, x <- bools, c <- small, tc <- small, d <- small, td <- small ]
   ++ [ unwords ["receipt", b a, showV v, showR (toReceipt a v)] | a <- bools, v <- verdicts ]
   ++ [ unwords ["join", showR p, showR q, showR (join p q)] | p <- receipts, q <- receipts ]
   where b t = if t then "1" else "0"
+        small = [0 .. 2]

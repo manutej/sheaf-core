@@ -10,7 +10,7 @@
 set -uo pipefail
 cd "$(git rev-parse --show-toplevel)"
 B=products/bend; H=products/haskell; K=products/kit
-commit=$(git rev-parse --short HEAD); runs=products/ledger/runs/$commit; mkdir -p "$runs"
+commit=$(git rev-parse --short HEAD)$(git diff --quiet HEAD -- products crates || echo -dirty); runs=products/ledger/runs/$commit; mkdir -p "$runs"
 ledger=products/ledger/ledger.jsonl; touch "$ledger"
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 worst=0  # 0 HOLDS, 3 BLOCKED, 1 BROKEN (BROKEN dominates)
@@ -75,6 +75,8 @@ bend_mutants=(
   'M5 nodes(true)->Consistent|s/(def nodes.*?case True\{\}:\n)      FixableNodes\{\}/${1}      Consistent{}/s'
   'M6 to_receipt(Consistent)->Broken|s/(case Consistent\{\}:\n)          Holds\{\}/${1}          Broken{}/'
   'M7 unbounded->Inconclusive|s/(case False\{\}:\n)          Underdetermined\{\}/${1}          Inconclusive{}/'
+  'M8 h0_short->Underdetermined|s/(def decide.*?case True\{\}:\n)          MapConflict\{\}/${1}          Underdetermined{}/s'
+  'M9 to_receipt(MapConflict)->Blocked|s/(        case MapConflict\{\}:\n)          Broken\{\}/${1}          Blocked{}/'
 )
 if grep -q "ALL PROOFS CHECK" "$runs/bend.log"; then
   for m in "${bend_mutants[@]}"; do
@@ -96,6 +98,8 @@ hs_mutants=(
   'H5 nodes(true)->Consistent|s/nodes d = if d then FixableNodes else Consistent/nodes d = if d then Consistent else Consistent/'
   'H6 toReceipt(Consistent)->Broken|s/  Consistent -> Holds/  Consistent -> Broken/'
   'H7 unbounded->Inconclusive|s/\| not bounded = Underdetermined/| not bounded = Inconclusive/'
+  'H8 h0_short->Underdetermined|s/\| h0short = MapConflict/| h0short = Underdetermined/'
+  'H9 toReceipt(MapConflict)->Blocked|s/  MapConflict -> Broken/  MapConflict -> Blocked/'
 )
 for m in "${hs_mutants[@]}"; do
   id=${m%%|*}; expr=${m#*|}
