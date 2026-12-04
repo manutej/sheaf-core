@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Touchstone atom gate for the discrete verdict layer (Classify / Judge / Join). Runs on the Mac:
 # needs bend (2.0.39+), lean 4.34.0 for --verdict, ghc (runghc), cargo, perl. No Python anywhere.
+# Without bend: the Bend steps are BLOCKED, the rest still runs, exit 3, no laws.lock.
 #   bash products/gates/atom_gate.sh
 # Exit 0 = every step HOLDS; 1 = something BROKEN; 3 = BLOCKED (a tool or a precondition is missing).
 # There is no PARTIAL: open claims live in products/bend/OPEN.bend, outside the checked file (seat 2 S2-01, S2-11).
@@ -23,11 +24,22 @@ record() {  # verdict step detail logfile
     "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$commit" "$step" "$v" "${detail//\"/\'}" "$(sha "$log" 2>/dev/null || echo none)" "$prev" "$(uname -sm)" >> "$ledger"
 }
 need() { command -v "$1" >/dev/null || { record BLOCKED "tool:$1" "$1 not on PATH"; exit 3; }; }
-need bend; need runghc; need cargo; need perl
+need runghc; need cargo; need perl
+# Without bend the Bend steps are BLOCKED (never skipped silently) and every other step still runs.
+# The exit code stays 3 and laws.lock is not written, so a bend-less host can never freeze the laws.
+has_bend=1; command -v bend >/dev/null || has_bend=0
+# The repo pins Rust 1.85.1. A host that cannot load the pin is BLOCKED, never BROKEN. SHEAF_CARGO overrides it
+# (e.g. SHEAF_CARGO="cargo +stable"); the toolchain actually used is written into every Rust ledger line.
+read -r -a CARGO <<< "${SHEAF_CARGO:-cargo}"
+rustv=$(cd $K && "${CARGO[@]}" --version 2>/dev/null) || { record BLOCKED "tool:rust-toolchain" "pinned toolchain not loadable here; set SHEAF_CARGO"; exit 3; }
 
 # 1 core untouched (laws are no longer in this manifest: they are frozen in laws.lock only after they check)
 products/gates/g0_invariance.sh > "$runs/g0.log" 2>&1 && record HOLDS G0 "core matches manifest" "$runs/g0.log" || record BROKEN G0 "core manifest mismatch" "$runs/g0.log"
 
+if [[ $has_bend == 0 ]]; then
+  : > "$runs/bend.log"
+  for s in bend bend-verdict bridgeA; do record BLOCKED "$s" "bend not on PATH on this host"; done
+else
 # 2 Bend proofs: must be ALL PROOFS CHECK (OPEN.bend is not imported)
 (cd $B && bend PROOF.bend) > "$runs/bend.log" 2>&1
 if grep -q "ALL PROOFS CHECK" "$runs/bend.log"; then record HOLDS bend "ALL PROOFS CHECK ($(grep -c '^law ' $B/LAWS.bend) laws)" "$runs/bend.log"
@@ -40,17 +52,18 @@ grep -q "ALL PROOFS CHECK" "$runs/verdict.log" && record HOLDS bend-verdict "ker
 # 4 bridge A (smoke): Bend's 10 rows == golden
 bend $B/main.bend > "$runs/bend.table" 2>&1
 diff -q "$runs/bend.table" $K/bridge.golden >/dev/null && record HOLDS bridgeA "Bend table == golden (10 rows)" "$runs/bend.table" || record BROKEN bridgeA "Bend table differs" "$runs/bend.table"
+fi
 
 # 5 Haskell correlate: same law ids, exhaustive small domain
 runghc $H/Laws.hs laws > "$runs/hs.laws" 2>&1 && record HOLDS haskell "$(grep -c '^HOLDS' "$runs/hs.laws") laws HOLD" "$runs/hs.laws" || record BROKEN haskell "$(grep BROKEN "$runs/hs.laws" | tr '\n' ' ')" "$runs/hs.laws"
 
 # 6 bridge B (full domain, 19234 rows): Haskell == Rust == golden
 runghc $H/Laws.hs fulltable > "$runs/hs.full" 2>&1
-(cd $K && cargo run --release -q --bin bridge-table -- full) > "$runs/rs.full" 2>/dev/null
+(cd $K && "${CARGO[@]}" run --release -q --bin bridge-table -- full) > "$runs/rs.full" 2>/dev/null
 if diff -q "$runs/hs.full" $K/bridge_full.golden >/dev/null && diff -q "$runs/rs.full" $K/bridge_full.golden >/dev/null; then
-  record HOLDS bridgeB "Haskell == Rust == golden, $(wc -l < $K/bridge_full.golden | tr -d ' ') rows" "$runs/hs.full"
+  record HOLDS bridgeB "[$rustv] Haskell == Rust == golden, $(wc -l < $K/bridge_full.golden | tr -d ' ') rows" "$runs/hs.full"
 else record BROKEN bridgeB "full tables differ (see $runs/hs.full, $runs/rs.full)" "$runs/hs.full"; fi
-(cd $K && cargo test --release -q) > "$runs/rust.log" 2>&1 && record HOLDS rust "sheaf-kit law tests pass" "$runs/rust.log" || record BROKEN rust "sheaf-kit tests fail" "$runs/rust.log"
+(cd $K && "${CARGO[@]}" test --release -q) > "$runs/rust.log" 2>&1 && record HOLDS rust "[$rustv] sheaf-kit law tests pass" "$runs/rust.log" || record BROKEN rust "sheaf-kit tests fail" "$runs/rust.log"
 
 # 7 mutation. Each mutant must be killed by a LAW (not by a table). perl substitutions with unique context (portable).
 #   L0 Bend: killed iff the checker no longer prints ALL PROOFS CHECK (valid only because the baseline does).
