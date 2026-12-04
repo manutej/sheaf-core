@@ -1,6 +1,6 @@
 # sheaf-products: the laws. Human-owned (Touchstone): a builder agent proposes, a human signs (V.sep.signed).
 # Law ids mirror products/laws (the typed ontology); the same ids name the Haskell properties and Rust tests.
-# Status: the 16 laws up to fixable_iff_disc were checked ALL PROOFS CHECK by an independent review seat
+# Status: the 15 laws up to fixable_iff_disc were checked ALL PROOFS CHECK by an independent review seat
 # (seat 1, Bend 2.0.39 from source, 2026-11-02) after three mechanical fixes; consistent_iff and holds_iff_consistent
 # were added afterwards, then mono_tolerance (T1b) and the h0 laws (T2); all of those are UNCHECKED until products/gates/atom_gate.sh
 # runs. Open claims live in OPEN.bend.
