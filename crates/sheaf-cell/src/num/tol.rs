@@ -37,36 +37,73 @@ pub enum ZeroCut {
 pub const M1_RANK_TOL: f64 = 1e-9;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub struct H0Policy { pub cut: ZeroCut }
+pub struct H0Policy {
+    pub cut: ZeroCut,
+}
 
-impl Default for H0Policy { fn default() -> Self { H0Policy { cut: ZeroCut::PerComponent { rel: EIG_TOL } } } }
+impl Default for H0Policy {
+    fn default() -> Self {
+        H0Policy {
+            cut: ZeroCut::PerComponent { rel: EIG_TOL },
+        }
+    }
+}
 
 impl H0Policy {
-    pub const fn adr012() -> Self { H0Policy { cut: ZeroCut::PerComponent { rel: EIG_TOL } } }
-    pub const fn absolute(t: f64) -> Self { H0Policy { cut: ZeroCut::Absolute(t) } }
+    pub const fn adr012() -> Self {
+        H0Policy {
+            cut: ZeroCut::PerComponent { rel: EIG_TOL },
+        }
+    }
+    pub const fn absolute(t: f64) -> Self {
+        H0Policy {
+            cut: ZeroCut::Absolute(t),
+        }
+    }
     /// m1 contract, SVD route (R-H0-08, `global_sections`).
-    pub const fn m1_svd(rel: f64) -> Self { H0Policy { cut: ZeroCut::GlobalSigma { rel } } }
+    pub const fn m1_svd(rel: f64) -> Self {
+        H0Policy {
+            cut: ZeroCut::GlobalSigma { rel },
+        }
+    }
     /// m1 contract, eigen route (R-H0-08, `h0_dim_from_L`).
-    pub const fn m1_eig(rel: f64) -> Self { H0Policy { cut: ZeroCut::GlobalLambda { rel } } }
+    pub const fn m1_eig(rel: f64) -> Self {
+        H0Policy {
+            cut: ZeroCut::GlobalLambda { rel },
+        }
+    }
     /// Global variants: the cut for the GLOBAL maximum `global_max` (σ units for GlobalSigma, λ units for GlobalLambda).
     /// Returns None for the per-component variants.
     pub fn global_cut(&self, global_max: f64) -> Option<f64> {
-        match self.cut { ZeroCut::GlobalSigma { rel } | ZeroCut::GlobalLambda { rel } => Some(rel * global_max.max(1.0)), _ => None }
+        match self.cut {
+            ZeroCut::GlobalSigma { rel } | ZeroCut::GlobalLambda { rel } => {
+                Some(rel * global_max.max(1.0))
+            }
+            _ => None,
+        }
     }
     /// Zero cut on λ for ONE component whose L₀ block has norm bound `component_bound`.
     /// # Panics
     /// On the global m1 variants (they have no per-component cut; use `global_cut`).
     pub fn zero_tol(&self, component_bound: f64) -> f64 {
         match self.cut {
-            ZeroCut::PerComponent { rel } => rel * component_bound.max(1.0), ZeroCut::Absolute(t) => t,
+            ZeroCut::PerComponent { rel } => rel * component_bound.max(1.0),
+            ZeroCut::Absolute(t) => t,
             // the m1 variants have no per-component cut; callers of the per-component entry points must not pass them
-            ZeroCut::GlobalSigma { .. } | ZeroCut::GlobalLambda { .. } => panic!("zero_tol: {} is a global m1 policy (use sheaf_cohom::m1)", self.name()),
+            ZeroCut::GlobalSigma { .. } | ZeroCut::GlobalLambda { .. } => panic!(
+                "zero_tol: {} is a global m1 policy (use sheaf_cohom::m1)",
+                self.name()
+            ),
         }
     }
     /// Machine-readable name echoed in reports.
     pub fn name(&self) -> &'static str {
-        match self.cut { ZeroCut::PerComponent { .. } => "per_component_eig", ZeroCut::Absolute(_) => "absolute",
-                         ZeroCut::GlobalSigma { .. } => "m1_global_svd", ZeroCut::GlobalLambda { .. } => "m1_global_eig" }
+        match self.cut {
+            ZeroCut::PerComponent { .. } => "per_component_eig",
+            ZeroCut::Absolute(_) => "absolute",
+            ZeroCut::GlobalSigma { .. } => "m1_global_svd",
+            ZeroCut::GlobalLambda { .. } => "m1_global_eig",
+        }
     }
     pub fn describe(&self) -> String {
         match self.cut {

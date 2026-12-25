@@ -9,9 +9,10 @@
    harmonic extension in sheaf-solve, relative H⁰(X,B;F) in sheaf-cohom, `sheaf analyze --boundary`.
 3. **Harmonic extension at scale:** relative H⁰ is per-block dense (refuses blocks > `dense_max`); add a sparse
    (shift-invert on L_II) path, and an x0 option in the CLI.
-4. **Formatting/lint gate:** the box toolchain has no rustfmt/clippy, so CI runs `cargo fmt --check` and `clippy`
-   as advisory steps. Format sheaf-cell/cohom/solve/cli once with rustfmt, then make both blocking (sheaf-contract stays
-   byte-identical to the gate and is excluded from formatting).
+4. ~~Formatting/lint gate~~ **Done:** sheaf-cell/cohom/solve/cli formatted once with rustfmt; `cargo fmt --check`,
+   `cargo clippy` (blocking on errors; `-D warnings` omitted while locked `sheaf-contract` has warnings), and the
+   fail-closed crate DAG check (`scripts/check-dag.sh`) are blocking CI steps (`sheaf-contract` stays byte-identical to
+   the gate and is excluded from formatting).
 5. **Review flags** (F4 done: `num::family` types; F12 partly: `krylov::SolveTol`) F5 (`ValidSheaf` newtype), F8 (two named spec parsers,
    m1 vs v1; the m1 path follows R-NONID-04 since ADR-016), F9 (one sparse `CochainComplex`; faer `SparseRowMat`), F11 (library
    `expect`s → `Result`), F13 (rayon feature for wasm32).

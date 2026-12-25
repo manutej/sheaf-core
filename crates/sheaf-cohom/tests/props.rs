@@ -1,20 +1,26 @@
+use faer::linalg::solvers::DenseSolveCore;
+use faer::Mat;
 use proptest::prelude::*;
 use sheaf_cell::{complex::CellComplex, num::linalg::*, sheaf::Sheaf};
 use sheaf_cohom::cohomology::*;
-use faer::Mat;
-use faer::linalg::solvers::DenseSolveCore;
 
 /// random simplicial 2-complex on n vertices: random triangles + random extra edges
 fn arb_complex() -> impl Strategy<Value = CellComplex> {
-    (3usize..8).prop_flat_map(|n| {
-        let tri = prop::collection::vec((0..n, 0..n, 0..n), 0..6);
-        let ed = prop::collection::vec((0..n, 0..n), 0..8);
-        (Just(n), tri, ed)
-    }).prop_map(|(n, tri, ed)| {
-        let faces: Vec<[usize; 3]> = tri.into_iter().filter(|&(a, b, c)| a != b && b != c && a != c).map(|(a, b, c)| [a, b, c]).collect();
-        let edges: Vec<(usize, usize)> = ed.into_iter().filter(|&(a, b)| a != b).collect();
-        CellComplex::simplicial(n, &edges, &faces)
-    })
+    (3usize..8)
+        .prop_flat_map(|n| {
+            let tri = prop::collection::vec((0..n, 0..n, 0..n), 0..6);
+            let ed = prop::collection::vec((0..n, 0..n), 0..8);
+            (Just(n), tri, ed)
+        })
+        .prop_map(|(n, tri, ed)| {
+            let faces: Vec<[usize; 3]> = tri
+                .into_iter()
+                .filter(|&(a, b, c)| a != b && b != c && a != c)
+                .map(|(a, b, c)| [a, b, c])
+                .collect();
+            let edges: Vec<(usize, usize)> = ed.into_iter().filter(|&(a, b)| a != b).collect();
+            CellComplex::simplicial(n, &edges, &faces)
+        })
 }
 
 /// random sheaf that is guaranteed functorial: vertex/edge stalks R^d with random edge maps on graph
@@ -27,7 +33,12 @@ fn arb_sheaf() -> impl Strategy<Value = Sheaf> {
             // graph only: arbitrary per-incidence maps are always a valid sheaf (no codim-2 condition)
             let mut st = seed | 1;
             for m in s.maps[0].iter_mut() {
-                *m = Mat::from_fn(d, d, |_, _| { st ^= st << 13; st ^= st >> 7; st ^= st << 17; ((st % 2001) as f64) / 1000.0 - 1.0 });
+                *m = Mat::from_fn(d, d, |_, _| {
+                    st ^= st << 13;
+                    st ^= st >> 7;
+                    st ^= st << 17;
+                    ((st % 2001) as f64) / 1000.0 - 1.0
+                });
             }
         }
         s
@@ -36,7 +47,14 @@ fn arb_sheaf() -> impl Strategy<Value = Sheaf> {
 
 fn arb_cochain(n: usize, seed: u64) -> Vec<f64> {
     let mut st = seed | 1;
-    (0..n).map(|_| { st ^= st << 13; st ^= st >> 7; st ^= st << 17; ((st % 20001) as f64) / 10000.0 - 1.0 }).collect()
+    (0..n)
+        .map(|_| {
+            st ^= st << 13;
+            st ^= st >> 7;
+            st ^= st << 17;
+            ((st % 20001) as f64) / 10000.0 - 1.0
+        })
+        .collect()
 }
 
 proptest! {
@@ -95,10 +113,21 @@ proptest! {
 /// Always functorial (d^2 = 0) and isomorphic to the constant sheaf, so its Betti numbers must match.
 fn gauge(cx: &CellComplex, d: usize, seed: u64) -> Sheaf {
     let mut st = seed | 1;
-    let mut rnd = move || { st ^= st << 13; st ^= st >> 7; st ^= st << 17; ((st % 2001) as f64) / 1000.0 - 1.0 };
-    let a: Vec<Vec<Mat<f64>>> = cx.n_cells.iter().map(|&n| (0..n).map(|_| {
-        Mat::from_fn(d, d, |i, j| rnd() + if i == j { 3.0 } else { 0.0 })
-    }).collect()).collect();
+    let mut rnd = move || {
+        st ^= st << 13;
+        st ^= st >> 7;
+        st ^= st << 17;
+        ((st % 2001) as f64) / 1000.0 - 1.0
+    };
+    let a: Vec<Vec<Mat<f64>>> = cx
+        .n_cells
+        .iter()
+        .map(|&n| {
+            (0..n)
+                .map(|_| Mat::from_fn(d, d, |i, j| rnd() + if i == j { 3.0 } else { 0.0 }))
+                .collect()
+        })
+        .collect();
     let mut s = Sheaf::constant(cx.clone(), d);
     for k in 0..cx.inc.len() {
         for (j, inc) in cx.inc[k].iter().enumerate() {
