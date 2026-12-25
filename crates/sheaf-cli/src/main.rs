@@ -26,7 +26,13 @@ fn main() {
         };
         match a[i].as_str() {
             "--out" => out = Some(val),
-            "--k" => spec.opts.k = val.parse().unwrap_or_else(|_| bad("--k")),
+            "--k" => {
+                let k: usize = val.parse().unwrap_or_else(|_| bad("--k"));
+                spec.opts.set_k(k).unwrap_or_else(|e| {
+                    eprintln!("{e}");
+                    std::process::exit(2)
+                });
+            }
             "--null-reps" => {
                 spec.opts.null_reps = val.parse().unwrap_or_else(|_| bad("--null-reps"))
             }

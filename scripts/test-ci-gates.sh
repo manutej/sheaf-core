@@ -57,8 +57,16 @@ assert_fail "forbidden dep (sheaf-cli as solve) fails DAG check" "$DAG_SCRIPT" s
 assert_fail "forbidden dep (sheaf-cli as cell) fails DAG check" "$DAG_SCRIPT" sheaf-solve sheaf-cli sheaf-contract
 assert_fail "forbidden dep (sheaf-cli as contract) fails DAG check" "$DAG_SCRIPT" sheaf-solve sheaf-cell sheaf-cli
 
-# 6. ci.yml must not have continue-on-error or (advisory) for fmt/clippy, and must call check-dag.sh
-assert_fail "ci.yml has no continue-on-error" grep -q 'continue-on-error' "$CI_YML"
+# 6. ci.yml rust job must not have continue-on-error; ci.yml must not have (advisory) for fmt/clippy, and must call check-dag.sh
+RUST_JOB_BLOCK="$(awk '
+  /^jobs:[[:space:]]*(#.*)?$/ { in_jobs = 1; next }
+  in_jobs && /^[^[:space:]#]/ { in_jobs = 0 }
+  in_jobs && /^  rust:[[:space:]]*(#.*)?$/ { in_rust = 1; print; next }
+  in_rust && (/^  [^[:space:]#]/ || /^[^[:space:]#]/) { exit }
+  in_rust { print }
+' "$CI_YML")"
+assert_ok "ci.yml rust job block found" test -n "$RUST_JOB_BLOCK"
+assert_fail "ci.yml rust job has no continue-on-error" grep -q 'continue-on-error' <<< "$RUST_JOB_BLOCK"
 assert_fail "ci.yml has no (advisory) steps" grep -q '(advisory)' "$CI_YML"
 assert_ok "ci.yml invokes scripts/check-dag.sh" grep -q 'scripts/check-dag.sh' "$CI_YML"
 

@@ -61,6 +61,16 @@ impl Default for Options {
         }
     }
 }
+impl Options {
+    /// Single validated setter for `k` shared by JSON `options.k` and CLI `--k`.
+    pub fn set_k(&mut self, k: usize) -> Result<(), SpecError> {
+        if k == 0 {
+            return Err(SpecError::Field("options.k: must be >= 1".into()));
+        }
+        self.k = k;
+        Ok(())
+    }
+}
 
 #[derive(Debug, Clone)]
 pub struct Spec {
@@ -301,7 +311,8 @@ pub fn parse(text: &str) -> Result<Spec, SpecError> {
             .as_object()
             .ok_or_else(|| SpecError::Field("options: must be an object".into()))?;
         if let Some(x) = o.get("k") {
-            opts.k = opt_usize(x, "options.k")?.max(1);
+            let k = opt_usize(x, "options.k")?;
+            opts.set_k(k)?;
         }
         if let Some(x) = o.get("null_reps") {
             opts.null_reps = opt_usize(x, "options.null_reps")?;
@@ -535,7 +546,7 @@ pub fn analyze(spec: &Spec, out_path: Option<String>) -> (Report, Vec<Effect>) {
         .map(|p| sig(p.residual))
         .collect();
     let (zmax, nzmin) = sp.cut();
-    let gap_k = if small.len() > k {
+    let gap_k = if k > 0 && small.len() > k {
         Some(small[k] - small[k - 1])
     } else {
         None

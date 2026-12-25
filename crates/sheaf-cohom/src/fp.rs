@@ -76,6 +76,13 @@ pub fn is_prime(p: i64) -> bool {
 pub enum FpError {
     NotPrime(i64),
     NotIntegral,
+    InconsistentShape(String),
+    RankConflict {
+        k: usize,
+        dim: usize,
+        rank_in: usize,
+        rank_out: usize,
+    },
 }
 impl std::fmt::Display for FpError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -85,6 +92,18 @@ impl std::fmt::Display for FpError {
                 f,
                 "coboundary has a non-integer, non-finite or |x| > 2^53 entry"
             ),
+            FpError::InconsistentShape(msg) => write!(f, "inconsistent complex shape: {msg}"),
+            FpError::RankConflict {
+                k,
+                dim,
+                rank_in,
+                rank_out,
+            } => {
+                write!(
+                    f,
+                    "inconsistent ranks at degree {k}: rank_in ({rank_in}) + rank_out ({rank_out}) > dim ({dim})"
+                )
+            }
         }
     }
 }
@@ -129,13 +148,14 @@ pub fn rank_mod_p(m: &[Vec<i64>], ncols: usize, p: i64) -> usize {
     rank
 }
 
-/// Betti numbers over F_p for a complex whose coboundaries are integral. None if not integral OR p is not prime
-/// (use `betti_mod_p_checked` for the reason).
+/// Betti numbers over F_p for a complex whose coboundaries are integral. None if not integral, p is not prime,
+/// or the complex shapes/ranks are inconsistent (use `betti_mod_p_checked` for the reason).
 pub fn betti_mod_p(delta: &[Mat<f64>], dims: &[usize], p: i64) -> Option<Vec<usize>> {
     betti_mod_p_checked(delta, dims, p).ok()
 }
 
-/// Betti numbers over F_p with a typed error: p must be prime (any prime up to i64::MAX; products are i128).
+/// Betti numbers over F_p with a typed error: p must be prime (any prime up to i64::MAX; products are i128),
+/// `dims.len() == delta.len() + 1` with each `delta[k]` of shape `dims[k + 1] × dims[k]`, and `rank_in + rank_out <= dims[k]`.
 pub fn betti_mod_p_checked(
     delta: &[Mat<f64>],
     dims: &[usize],
@@ -144,18 +164,45 @@ pub fn betti_mod_p_checked(
     if !is_prime(p) {
         return Err(FpError::NotPrime(p));
     }
-    let mut ranks = Vec::new();
+    if dims.len() != delta.len() + 1 {
+        return Err(FpError::InconsistentShape(format!(
+            "dims length {} != delta.len() + 1 ({})",
+            dims.len(),
+            delta.len() + 1
+        )));
+    }
+    for (k, d) in delta.iter().enumerate() {
+        if d.ncols() != dims[k] || d.nrows() != dims[k + 1] {
+            return Err(FpError::InconsistentShape(format!(
+                "delta[{k}] has shape {}x{}, expected {}x{}",
+                d.nrows(),
+                d.ncols(),
+                dims[k + 1],
+                dims[k]
+            )));
+        }
+    }
+    let mut ranks = Vec::with_capacity(delta.len());
     for d in delta {
         let m = to_int(d).ok_or(FpError::NotIntegral)?;
         ranks.push(rank_mod_p(&m, d.ncols(), p));
     }
-    Ok((0..dims.len())
-        .map(|k| {
-            let rin = if k == 0 { 0 } else { ranks[k - 1] };
-            let rout = if k < ranks.len() { ranks[k] } else { 0 };
-            dims[k] - rin - rout
-        })
-        .collect())
+    let mut betti = Vec::with_capacity(dims.len());
+    for (k, &dim) in dims.iter().enumerate() {
+        let rin = if k == 0 { 0 } else { ranks[k - 1] };
+        let rout = if k < ranks.len() { ranks[k] } else { 0 };
+        let b = dim
+            .checked_sub(rin)
+            .and_then(|rem| rem.checked_sub(rout))
+            .ok_or(FpError::RankConflict {
+                k,
+                dim,
+                rank_in: rin,
+                rank_out: rout,
+            })?;
+        betti.push(b);
+    }
+    Ok(betti)
 }
 
 /// Typed wrapper: Betti numbers in exact F_p arithmetic (`ExactFp`, never confused with the f64 results).

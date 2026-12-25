@@ -244,9 +244,13 @@ fn v1_options_valid_and_defaults_preserved() {
     assert_eq!(c.dense_max, 500);
     assert_eq!(c.method, Method::ShiftInvert);
 
-    // Existing k.max(1) clamping for valid integer 0 is preserved.
+    // options.k = 0 is refused with an error naming "k" (SHC-004).
     let k_zero = r#"{"format":"frontier-sheaf/v1","nodes":[{"id":"a","dim":1},{"id":"b","dim":1}],"edges":[{"u":0,"v":1}],"w":[[1]],"options":{"k":0}}"#;
-    assert_eq!(v1::parse(k_zero).unwrap().opts.k, 1);
+    let err = v1::parse(k_zero).expect_err("options.k = 0 must be refused");
+    assert!(
+        err.to_string().contains("k"),
+        "options.k = 0 error should name k, got: {err}"
+    );
 }
 
 /// ADR-017 P-RES-01: a ~120-byte spec must be refused before any allocation (it used to try a 320 GB identity map and
@@ -278,4 +282,78 @@ fn adversarial_overflowing_entries_refused_not_panicking() {
     let ok = r#"{"format":"frontier-sheaf/v1","nodes":[{"id":"a","dim":1},{"id":"b","dim":1},{"id":"c","dim":1}],"edges":[{"u":0,"v":1,"Fu":[[1e75]],"Fv":[[-1e75]]},{"u":1,"v":2,"Fu":[[1e75]],"Fv":[[1e75]]}],"x":[[1e75],[-1e75],[1e75]]}"#;
     let s = sheaf_cli::v1::parse(ok).unwrap();
     let _ = sheaf_cli::v1::analyze(&s, None);
+}
+
+#[test]
+fn cli_and_file_refuse_k_zero_without_panicking() {
+    use std::process::Command;
+
+    let tri_k0 = TRI.replace(r#""null_reps":8"#, r#""k":0,"null_reps":4"#);
+    let parse_err = v1::parse(&tri_k0).expect_err("file options.k = 0 must be refused");
+    assert!(
+        parse_err.to_string().contains("P_INPUT_01") && parse_err.to_string().contains("k"),
+        "{parse_err}"
+    );
+
+    let bin = env!("CARGO_BIN_EXE_sheaf");
+    let dir = std::env::temp_dir().join(format!("sheaf-shc004-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let p_ok = dir.join("tri.json");
+    let p_k0 = dir.join("tri_k0.json");
+    std::fs::write(&p_ok, TRI).unwrap();
+    std::fs::write(&p_k0, &tri_k0).unwrap();
+
+    let out_cli_k0 = Command::new(bin)
+        .args(["analyze", p_ok.to_str().unwrap(), "--k", "0"])
+        .output()
+        .unwrap();
+    let stderr_cli_k0 = String::from_utf8_lossy(&out_cli_k0.stderr);
+    assert_eq!(
+        out_cli_k0.status.code(),
+        Some(2),
+        "CLI --k 0 should exit 2, got {:?}, stderr={stderr_cli_k0}",
+        out_cli_k0.status.code()
+    );
+    assert!(
+        !stderr_cli_k0.contains("panicked"),
+        "CLI --k 0 must not panic: {stderr_cli_k0}"
+    );
+    assert!(
+        stderr_cli_k0.contains("P_INPUT_01") && stderr_cli_k0.contains("k"),
+        "{stderr_cli_k0}"
+    );
+
+    let out_file_k0 = Command::new(bin)
+        .args(["analyze", p_k0.to_str().unwrap()])
+        .output()
+        .unwrap();
+    let stderr_file_k0 = String::from_utf8_lossy(&out_file_k0.stderr);
+    assert_eq!(
+        out_file_k0.status.code(),
+        Some(2),
+        "file k=0 should exit 2, got {:?}, stderr={stderr_file_k0}",
+        out_file_k0.status.code()
+    );
+    assert_eq!(
+        stderr_cli_k0, stderr_file_k0,
+        "CLI --k 0 and file k=0 should share one setter and error message"
+    );
+
+    // valid k=1 still works on both CLI and file, and non-numeric --k still exits 2
+    let out_cli_k1 = Command::new(bin)
+        .args(["analyze", p_ok.to_str().unwrap(), "--k", "1"])
+        .output()
+        .unwrap();
+    assert!(
+        out_cli_k1.status.success(),
+        "CLI --k 1 failed: {}",
+        String::from_utf8_lossy(&out_cli_k1.stderr)
+    );
+    let out_cli_bad = Command::new(bin)
+        .args(["analyze", p_ok.to_str().unwrap(), "--k", "abc"])
+        .output()
+        .unwrap();
+    assert_eq!(out_cli_bad.status.code(), Some(2));
+
+    let _ = std::fs::remove_dir_all(&dir);
 }
