@@ -34,6 +34,16 @@ pub struct Options { pub k: usize, pub null_reps: usize, pub seed: u64, pub top:
                      /// the one H0 zero-cut policy (ADR-015): default per-component ADR-012; `options.h0_absolute_tol` = permitted delta
                      pub h0: H0Policy }
 impl Default for Options { fn default() -> Self { Options { k: 6, null_reps: 20, seed: 1, top: 10, method: Method::ShiftInvert, dense_max: 1500, h0: H0Policy::adr012() } } }
+impl Options {
+    /// Single validated setter for `k` shared by JSON `options.k` and CLI `--k`.
+    pub fn set_k(&mut self, k: usize) -> Result<(), SpecError> {
+        if k == 0 {
+            return Err(SpecError::Field("options.k: must be >= 1".into()));
+        }
+        self.k = k;
+        Ok(())
+    }
+}
 
 #[derive(Debug, Clone)]
 pub struct Spec { pub ids: Vec<String>, pub dims: Vec<usize>, pub edges: Vec<Edge>, pub x: Option<Vec<f64>>, pub w: Option<Vec<f64>>, pub opts: Options,
@@ -128,7 +138,11 @@ pub fn parse(text: &str) -> Result<Spec, SpecError> {
     if x.is_none() && w.is_none() { return Err(SpecError::Field("need x (node data) or w (edge cochain)".into())); }
     let mut opts = Options::default();
     if let Some(o) = v.get("options") {
-        if let Some(k) = o.get("k").and_then(|x| x.as_u64()) { opts.k = (k as usize).max(1); }
+        if let Some(kv) = o.get("k") {
+            let k = kv.as_u64().ok_or_else(|| SpecError::Field("options.k: must be an integer >= 1".into()))?;
+            let k = usize::try_from(k).map_err(|_| SpecError::Field("options.k: out of range".into()))?;
+            opts.set_k(k)?;
+        }
         if let Some(k) = o.get("null_reps").and_then(|x| x.as_u64()) { opts.null_reps = k as usize; }
         if let Some(k) = o.get("seed").and_then(|x| x.as_u64()) { opts.seed = k; }
         if let Some(k) = o.get("top").and_then(|x| x.as_u64()) { opts.top = k as usize; }
@@ -233,7 +247,7 @@ pub fn analyze(spec: &Spec, out_path: Option<String>) -> (Report, Vec<Effect>) {
     let n_zero_pairs = sp.found_zero;
     let res: Vec<f64> = sp.pairs.iter().skip(n_zero_pairs.saturating_sub(k + 1)).map(|p| sig(p.residual)).collect();
     let (zmax, nzmin) = sp.cut();
-    let gap_k = if small.len() > k { Some(small[k] - small[k - 1]) } else { None };
+    let gap_k = if k > 0 && small.len() > k { Some(small[k] - small[k - 1]) } else { None };
     // ---- cochain + Hodge split ----
     let (w, source) = match (&spec.w, &spec.x) { (Some(w), _) => (w.clone(), "w (given edge cochain)"), (None, Some(x)) => (d0.mul(x), "delta x (derived from node data; exact by construction, A9)") , _ => unreachable!() };
     let (hs, g) = split(&d0, &w);

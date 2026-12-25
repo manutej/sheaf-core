@@ -6,14 +6,19 @@ runner imports a builder (importlib spec_from_file_location); then:
   1. pin checks: exact file set, library sha256 == PINNED_SHA256, the only newly mapped sheaf object is that library;
   2. loader refusals: a 1-byte-tampered copy and a symlinked library both raise ImportError (no fallback);
   3. the full public parity suite python/m1/rust_parity.py against this shim (values, errors, observable dtype/type).
-usage: cargo build --release && <venv>/python python/m2/m2_parity.py [--loader /path/to/pinned/sheaf_native.py]
+usage: cargo build --release && <venv>/python python/m2/m2_parity.py --loader /path/to/pinned/sheaf_native.py
+       (or set M2_LOADER=/path/to/pinned/sheaf_native.py)
 NOTE (open ambiguity, see the report): the shim imports the loader as a plain top-level module, so the builder dir must
 be on sys.path when the shim is imported; this script puts it there. The public addendum does not say how the gate does it."""
 import argparse, hashlib, importlib.util, os, pathlib, re, runpy, shutil, sys, tempfile
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.dont_write_bytecode = True   # closed world: importing must not add __pycache__ to the builder dir
-ap = argparse.ArgumentParser(); ap.add_argument("--loader", default="/home/box/frontier/contracts/m2-native/pinned/sheaf_native.py")
-ap.add_argument("--lib", default=str(ROOT / "target/release/libsheaf_cli.so")); args, rest = ap.parse_known_args()
+ap = argparse.ArgumentParser()
+ap.add_argument("--loader", default=os.environ.get("M2_LOADER"))
+ap.add_argument("--lib", default=os.environ.get("M2_LIB", str(ROOT / "target/release/libsheaf_cli.so")))
+args, rest = ap.parse_known_args()
+if not args.loader:
+    ap.error("missing pinned loader path: pass --loader /path/to/sheaf_native.py or set M2_LOADER")
 sha = lambda p: hashlib.sha256(pathlib.Path(p).read_bytes()).hexdigest()
 pin = re.search(r'^PINNED_SHA256 = "([0-9a-f]{64})"$', pathlib.Path(args.loader).read_text(), re.M).group(1)
 FILES = {"sheafimpl.py": ROOT / "python/m2/sheafimpl.py", "sheaf_native.py": pathlib.Path(args.loader), "libsheaf_cli.so": pathlib.Path(args.lib)}
