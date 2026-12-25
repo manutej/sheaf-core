@@ -34,8 +34,10 @@ pub struct Report {
 pub struct Input {
     pub nodes: usize,
     pub edges: usize,
-    #[serde(rename = "dim_C0")] pub dim_c0: usize,
-    #[serde(rename = "dim_C1")] pub dim_c1: usize,
+    #[serde(rename = "dim_C0")]
+    pub dim_c0: usize,
+    #[serde(rename = "dim_C1")]
+    pub dim_c1: usize,
     pub components: usize,
     pub known_constant_components: usize,
     pub has_x: bool,
@@ -43,7 +45,10 @@ pub struct Input {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
-pub struct Pair { pub value: f64, pub residual: f64 }
+pub struct Pair {
+    pub value: f64,
+    pub residual: f64,
+}
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct H0Report {
@@ -67,19 +72,33 @@ pub struct H0Report {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
-pub struct H1Report { pub method: Exact, pub dim: usize, pub rule: &'static str }
+pub struct H1Report {
+    pub method: Exact,
+    pub dim: usize,
+    pub rule: &'static str,
+}
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
-pub struct InnerCg { pub solves: usize, pub iters: usize, pub worst_rel_residual: f64 }
+pub struct InnerCg {
+    pub solves: usize,
+    pub iters: usize,
+    pub worst_rel_residual: f64,
+}
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
-pub struct L1Graph { pub kernel_dim: usize, pub nonzero_spectrum: &'static str, pub mapped_pairs_checked: usize, pub max_mapped_residual: f64 }
+pub struct L1Graph {
+    pub kernel_dim: usize,
+    pub nonzero_spectrum: &'static str,
+    pub mapped_pairs_checked: usize,
+    pub max_mapped_residual: f64,
+}
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct SpectralReport {
     pub method: Exact,
     pub solver: &'static str,
-    #[serde(rename = "L0_smallest")] pub l0_smallest: Vec<f64>,
+    #[serde(rename = "L0_smallest")]
+    pub l0_smallest: Vec<f64>,
     pub solver_pairs_residuals: Vec<f64>,
     pub gap_k: Option<f64>,
     pub spectral_gap: Option<f64>,
@@ -87,7 +106,8 @@ pub struct SpectralReport {
     pub rounds: usize,
     pub converged: bool,
     pub inner_cg: Option<InnerCg>,
-    #[serde(rename = "L1_graph")] pub l1_graph: L1Graph,
+    #[serde(rename = "L1_graph")]
+    pub l1_graph: L1Graph,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -97,7 +117,8 @@ pub struct NullRandom {
     pub p05: f64,
     pub p95: f64,
     pub frac_ge_observed: Option<f64>,
-    #[serde(rename = "analytic_expectation_h1_over_dimC1")] pub analytic_expectation_h1_over_dim_c1: f64,
+    #[serde(rename = "analytic_expectation_h1_over_dimC1")]
+    pub analytic_expectation_h1_over_dim_c1: f64,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -126,13 +147,27 @@ pub struct HodgeReport {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
-pub struct EdgeRow { pub edge: usize, pub u: String, pub v: String, pub label: String, pub harmonic_energy: f64, pub discord: f64, pub harmonic_frac_of_total: f64 }
+pub struct EdgeRow {
+    pub edge: usize,
+    pub u: String,
+    pub v: String,
+    pub label: String,
+    pub harmonic_energy: f64,
+    pub discord: f64,
+    pub harmonic_frac_of_total: f64,
+}
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
-pub struct NodePotential { pub node: String, pub abs_potential: f64 }
+pub struct NodePotential {
+    pub node: String,
+    pub abs_potential: f64,
+}
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
-pub struct NodeDiscord { pub node: String, pub incident_discord: f64 }
+pub struct NodeDiscord {
+    pub node: String,
+    pub incident_discord: f64,
+}
 
 impl Report {
     /// Deterministic JSON (sorted keys via `Value`, pretty, trailing newline).
@@ -140,7 +175,9 @@ impl Report {
         let v = serde_json::to_value(self).expect("report serialises");
         serde_json::to_string_pretty(&v).expect("pretty") + "\n"
     }
-    pub fn to_value(&self) -> serde_json::Value { serde_json::to_value(self).expect("report serialises") }
+    pub fn to_value(&self) -> serde_json::Value {
+        serde_json::to_value(self).expect("report serialises")
+    }
 }
 
 /// Harmonic extension of boundary data (`--boundary`): x_I minimising ‖δx‖² with x_B fixed (sheaf-solve), plus the
@@ -165,4 +202,8 @@ pub struct ExtensionReport {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
-pub struct NodeValue { pub id: String, pub boundary: bool, pub value: Vec<f64> }
+pub struct NodeValue {
+    pub id: String,
+    pub boundary: bool,
+    pub value: Vec<f64>,
+}

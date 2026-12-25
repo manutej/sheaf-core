@@ -5,21 +5,33 @@ use faer::Mat;
 use sheaf_cell::graph::GraphEdge;
 use sheaf_contract::SheafSpec;
 
-fn mat(r: &[Vec<f64>]) -> Mat<f64> { Mat::from_fn(r.len(), r.first().map_or(0, |x| x.len()), |i, j| r[i][j]) }
+fn mat(r: &[Vec<f64>]) -> Mat<f64> {
+    Mat::from_fn(r.len(), r.first().map_or(0, |x| x.len()), |i, j| r[i][j])
+}
 
 /// (node stalk dims, edges) of an m1 spec. Caller should have run `SheafSpec::validate`.
 pub fn to_graph(s: &SheafSpec) -> (Vec<usize>, Vec<GraphEdge>) {
-    let edges = s.edges.iter().map(|e| {
-        let (fu, fv) = &s.maps[&e.ty];
-        GraphEdge { u: e.u, v: e.v, fu: mat(fu), fv: mat(fv), label: format!("{:?}", e.ty) }
-    }).collect();
+    let edges = s
+        .edges
+        .iter()
+        .map(|e| {
+            let (fu, fv) = &s.maps[&e.ty];
+            GraphEdge {
+                u: e.u,
+                v: e.v,
+                fu: mat(fu),
+                fv: mat(fv),
+                label: format!("{:?}", e.ty),
+            }
+        })
+        .collect();
     (vec![s.d; s.nodes.len()], edges)
 }
 
 // ---- m1 math on Rust (ADR-016) ----------------------------------------------------------------------------------
 use sheaf_cell::m1 as cell;
 use sheaf_cell::num::sparse::Csr;
-use sheaf_cell::num::tol::{H0Policy, M1_RANK_TOL, EIG_TOL};
+use sheaf_cell::num::tol::{H0Policy, EIG_TOL, M1_RANK_TOL};
 
 /// The m1 contract's quantities for one spec, computed by the Rust port (sheaf_cell::m1 + sheaf_cohom::m1).
 #[derive(Debug, Clone)]
@@ -39,8 +51,20 @@ pub struct M1Math {
 
 /// Row-major flat maps per m1 edge: (dv, [(u, v, de, fu, fv)]).
 pub fn to_m1_edges(s: &SheafSpec) -> (Vec<usize>, Vec<(usize, usize, usize, Vec<f64>, Vec<f64>)>) {
-    let e = s.edges.iter().map(|e| { let (fu, fv) = &s.maps[&e.ty];
-        (e.u, e.v, fu.len(), fu.iter().flatten().copied().collect(), fv.iter().flatten().copied().collect()) }).collect();
+    let e = s
+        .edges
+        .iter()
+        .map(|e| {
+            let (fu, fv) = &s.maps[&e.ty];
+            (
+                e.u,
+                e.v,
+                fu.len(),
+                fu.iter().flatten().copied().collect(),
+                fv.iter().flatten().copied().collect(),
+            )
+        })
+        .collect();
     (vec![s.d; s.nodes.len()], e)
 }
 
@@ -50,7 +74,16 @@ pub fn to_m1_edges(s: &SheafSpec) -> (Vec<usize>, Vec<(usize, usize, usize, Vec<
 pub fn analyze(s: &SheafSpec) -> Result<M1Math, String> {
     s.validate()?;
     let (dv, raw) = to_m1_edges(s);
-    let edges: Vec<cell::M1Edge> = raw.iter().map(|(u, v, de, fu, fv)| cell::M1Edge { u: *u, v: *v, de: *de, fu, fv }).collect();
+    let edges: Vec<cell::M1Edge> = raw
+        .iter()
+        .map(|(u, v, de, fu, fv)| cell::M1Edge {
+            u: *u,
+            v: *v,
+            de: *de,
+            fu,
+            fv,
+        })
+        .collect();
     cell::check_edges(&dv, &edges).map_err(|e| e.to_string())?;
     let delta = cell::coboundary(&dv, &edges);
     let laplacian = cell::drop_zeros(cell::laplacian(&delta));
@@ -59,7 +92,18 @@ pub fn analyze(s: &SheafSpec) -> Result<M1Math, String> {
     let discord = cell::edge_discord(&delta, &x, &de);
     let energy = cell::energy(&laplacian, &x);
     let (ps, pe) = (H0Policy::m1_svd(M1_RANK_TOL), H0Policy::m1_eig(EIG_TOL));
-    let h0_svd = sheaf_cohom::m1::global_sections(&delta, ps).map_err(|e| e.to_string())?.ncols();
+    let h0_svd = sheaf_cohom::m1::global_sections(&delta, ps)
+        .map_err(|e| e.to_string())?
+        .ncols();
     let h0_eig = sheaf_cohom::m1::h0_dim_from_l(&laplacian, pe).map_err(|e| e.to_string())?;
-    Ok(M1Math { delta, laplacian, discord, energy, h0_svd, h0_eig, policy_svd: ps.describe(), policy_eig: pe.describe() })
+    Ok(M1Math {
+        delta,
+        laplacian,
+        discord,
+        energy,
+        h0_svd,
+        h0_eig,
+        policy_svd: ps.describe(),
+        policy_eig: pe.describe(),
+    })
 }

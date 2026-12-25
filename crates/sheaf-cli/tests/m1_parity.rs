@@ -17,80 +17,215 @@ use sheaf_cohom::m1 as co;
 use sheaf_contract::SheafSpec;
 
 fn fixture() -> Value {
-    let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/m1/rust_parity.json");
+    let p =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/m1/rust_parity.json");
     serde_json::from_str(&std::fs::read_to_string(p).unwrap()).unwrap()
 }
-fn f64s(v: &Value) -> Vec<f64> { v.as_array().unwrap().iter().map(|x| x.as_f64().unwrap()).collect() }
-fn mat(v: &Value) -> Vec<Vec<f64>> { v.as_array().unwrap().iter().map(f64s).collect() }
+fn f64s(v: &Value) -> Vec<f64> {
+    v.as_array()
+        .unwrap()
+        .iter()
+        .map(|x| x.as_f64().unwrap())
+        .collect()
+}
+fn mat(v: &Value) -> Vec<Vec<f64>> {
+    v.as_array().unwrap().iter().map(f64s).collect()
+}
 fn dense(a: &Csr) -> Vec<Vec<f64>> {
     let mut d = vec![vec![0.0; a.ncols]; a.nrows];
-    for i in 0..a.nrows { for p in a.ptr[i]..a.ptr[i + 1] { d[i][a.idx[p]] += a.val[p]; } } d
+    for i in 0..a.nrows {
+        for p in a.ptr[i]..a.ptr[i + 1] {
+            d[i][a.idx[p]] += a.val[p];
+        }
+    }
+    d
 }
 fn maxdiff(a: &[Vec<f64>], b: &[Vec<f64>]) -> f64 {
-    assert_eq!(a.len(), b.len()); a.iter().zip(b).map(|(r, s)| { assert_eq!(r.len(), s.len()); r.iter().zip(s).map(|(x, y)| (x - y).abs()).fold(0.0, f64::max) }).fold(0.0, f64::max)
+    assert_eq!(a.len(), b.len());
+    a.iter()
+        .zip(b)
+        .map(|(r, s)| {
+            assert_eq!(r.len(), s.len());
+            r.iter()
+                .zip(s)
+                .map(|(x, y)| (x - y).abs())
+                .fold(0.0, f64::max)
+        })
+        .fold(0.0, f64::max)
 }
-fn amax(a: &[Vec<f64>]) -> f64 { a.iter().flatten().fold(0.0f64, |m, x| m.max(x.abs())) }
+fn amax(a: &[Vec<f64>]) -> f64 {
+    a.iter().flatten().fold(0.0f64, |m, x| m.max(x.abs()))
+}
 fn check_discord(name: &str, got: &[f64], want: &[f64]) -> f64 {
-    assert_eq!(got.len(), want.len(), "{name}"); let mut worst = 0.0f64;
+    assert_eq!(got.len(), want.len(), "{name}");
+    let mut worst = 0.0f64;
     for (j, (g, w)) in got.iter().zip(want).enumerate() {
-        let tol = 1e-9 * w.abs() + 1e-12; assert!((g - w).abs() <= tol, "{name} discord[{j}]: {g} vs {w}"); worst = worst.max((g - w).abs() / w.abs().max(1e-300));
+        let tol = 1e-9 * w.abs() + 1e-12;
+        assert!((g - w).abs() <= tol, "{name} discord[{j}]: {g} vs {w}");
+        worst = worst.max((g - w).abs() / w.abs().max(1e-300));
     }
     worst
 }
 fn energy_tol(discord: &[f64], l: &Csr, x: &[f64]) -> f64 {
-    let linf = (0..l.nrows).map(|i| (l.ptr[i]..l.ptr[i + 1]).map(|p| l.val[p].abs()).sum::<f64>()).fold(0.0, f64::max);
+    let linf = (0..l.nrows)
+        .map(|i| {
+            (l.ptr[i]..l.ptr[i + 1])
+                .map(|p| l.val[p].abs())
+                .sum::<f64>()
+        })
+        .fold(0.0, f64::max);
     1e-9 * discord.iter().sum::<f64>() + 1e-12 * linf * x.iter().map(|v| v * v).sum::<f64>()
 }
 
 #[test]
 fn m1_parity_random_and_edge_cases() {
-    let fx = fixture(); let cases = fx["cases"].as_array().unwrap(); assert!(cases.len() >= 60);
+    let fx = fixture();
+    let cases = fx["cases"].as_array().unwrap();
+    assert!(cases.len() >= 60);
     let (ps, pe) = (H0Policy::m1_svd(M1_RANK_TOL), H0Policy::m1_eig(EIG_TOL));
     let (mut wd, mut wl, mut wdis, mut wp, mut we) = (0.0f64, 0.0f64, 0.0f64, 0.0f64, 0.0f64);
     for c in cases {
         let name = c["name"].as_str().unwrap();
-        let dv: Vec<usize> = c["dv"].as_array().unwrap().iter().map(|v| v.as_u64().unwrap() as usize).collect();
-        let raw: Vec<(usize, usize, usize, Vec<f64>, Vec<f64>)> = c["edges"].as_array().unwrap().iter().map(|e|
-            (e["u"].as_u64().unwrap() as usize, e["v"].as_u64().unwrap() as usize, e["de"].as_u64().unwrap() as usize, f64s(&e["fu"]), f64s(&e["fv"]))).collect();
-        let edges: Vec<cell::M1Edge> = raw.iter().map(|(u, v, de, fu, fv)| cell::M1Edge { u: *u, v: *v, de: *de, fu, fv }).collect();
+        let dv: Vec<usize> = c["dv"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|v| v.as_u64().unwrap() as usize)
+            .collect();
+        let raw: Vec<(usize, usize, usize, Vec<f64>, Vec<f64>)> = c["edges"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|e| {
+                (
+                    e["u"].as_u64().unwrap() as usize,
+                    e["v"].as_u64().unwrap() as usize,
+                    e["de"].as_u64().unwrap() as usize,
+                    f64s(&e["fu"]),
+                    f64s(&e["fv"]),
+                )
+            })
+            .collect();
+        let edges: Vec<cell::M1Edge> = raw
+            .iter()
+            .map(|(u, v, de, fu, fv)| cell::M1Edge {
+                u: *u,
+                v: *v,
+                de: *de,
+                fu,
+                fv,
+            })
+            .collect();
         cell::check_edges(&dv, &edges).unwrap();
         let x = f64s(&c["x"]);
         // δ⁰ (R-COB-06)
         let d = cell::coboundary(&dv, &edges);
-        assert_eq!(d.idx.len() as u64, c["nnz_delta"].as_u64().unwrap(), "{name}: stored entries of δ (scipy sum_duplicates keeps explicit zeros)");
-        let e = maxdiff(&dense(&d), &mat(&c["delta"])); assert!(e <= 1e-12, "{name} δ {e}"); wd = wd.max(e);
+        assert_eq!(
+            d.idx.len() as u64,
+            c["nnz_delta"].as_u64().unwrap(),
+            "{name}: stored entries of δ (scipy sum_duplicates keeps explicit zeros)"
+        );
+        let e = maxdiff(&dense(&d), &mat(&c["delta"]));
+        assert!(e <= 1e-12, "{name} δ {e}");
+        wd = wd.max(e);
         // L₀ (R-LAP-07: L = δᵀδ, symmetric, PSD floor λ_min >= -1e-9 * max(1, |λ|_max))
-        let l = cell::drop_zeros(cell::laplacian(&d)); let ld = dense(&l); let lp = mat(&c["L"]);
-        assert_eq!(l.idx.len() as u64, c["nnz_L"].as_u64().unwrap(), "{name}: stored entries of L");
+        let l = cell::drop_zeros(cell::laplacian(&d));
+        let ld = dense(&l);
+        let lp = mat(&c["L"]);
+        assert_eq!(
+            l.idx.len() as u64,
+            c["nnz_L"].as_u64().unwrap(),
+            "{name}: stored entries of L"
+        );
         let l_scale = amax(&lp).max(1.0);
-        let e = maxdiff(&ld, &lp); assert!(e <= 1e-12 * l_scale, "{name} L {e}"); wl = wl.max(e / l_scale);
-        for i in 0..ld.len() { for j in i + 1..ld.len() { assert!((ld[i][j] - ld[j][i]).abs() <= 1e-9 * l_scale, "{name} L sym ({i},{j})"); } }
-        let eigs: Vec<f64> = co::l_components(&l).iter().flat_map(|g| co::block_eigenvalues(&l, g).unwrap()).collect();
+        let e = maxdiff(&ld, &lp);
+        assert!(e <= 1e-12 * l_scale, "{name} L {e}");
+        wl = wl.max(e / l_scale);
+        for i in 0..ld.len() {
+            for j in i + 1..ld.len() {
+                assert!(
+                    (ld[i][j] - ld[j][i]).abs() <= 1e-9 * l_scale,
+                    "{name} L sym ({i},{j})"
+                );
+            }
+        }
+        let eigs: Vec<f64> = co::l_components(&l)
+            .iter()
+            .flat_map(|g| co::block_eigenvalues(&l, g).unwrap())
+            .collect();
         if let Some(&lmin) = eigs.iter().min_by(|a, b| a.total_cmp(b)) {
             let lmax = eigs.iter().fold(0.0f64, |m, &w| m.max(w.abs()));
-            assert!(lmin >= -1e-9 * lmax.max(1.0), "{name} L PSD floor: lmin={lmin:e} lmax={lmax:e}");
+            assert!(
+                lmin >= -1e-9 * lmax.max(1.0),
+                "{name} L PSD floor: lmin={lmin:e} lmax={lmax:e}"
+            );
         }
         // discord, energy (R-ENERGY-09)
         let de: Vec<usize> = edges.iter().map(|e| e.de).collect();
-        let dis = cell::edge_discord(&d, &x, &de); wdis = wdis.max(check_discord(name, &dis, &f64s(&c["discord"])));
+        let dis = cell::edge_discord(&d, &x, &de);
+        wdis = wdis.max(check_discord(name, &dis, &f64s(&c["discord"])));
         let dense_d = dense(&d).concat();
-        let dis2 = cell::edge_discord_dense(&dense_d, d.nrows, d.ncols, &x, &de); check_discord(name, &dis2, &f64s(&c["discord"]));
-        let en = cell::energy(&l, &x); let ew = c["energy"].as_f64().unwrap();
+        let dis2 = cell::edge_discord_dense(&dense_d, d.nrows, d.ncols, &x, &de);
+        check_discord(name, &dis2, &f64s(&c["discord"]));
+        let en = cell::energy(&l, &x);
+        let ew = c["energy"].as_f64().unwrap();
         let dis_sum: f64 = dis.iter().sum();
-        assert!((en - ew).abs() <= energy_tol(&dis, &l, &x), "{name} energy {en} vs {ew}"); we = we.max((en - ew).abs());
-        assert!((en - dis_sum).abs() <= energy_tol(&dis, &l, &x), "{name} R-ENERGY-09 |xᵀLx - Σdiscord|");
-        assert!((cell::energy_dense(&ld.concat(), l.nrows, &x) - ew).abs() <= energy_tol(&dis, &l, &x), "{name} dense energy");
+        assert!(
+            (en - ew).abs() <= energy_tol(&dis, &l, &x),
+            "{name} energy {en} vs {ew}"
+        );
+        we = we.max((en - ew).abs());
+        assert!(
+            (en - dis_sum).abs() <= energy_tol(&dis, &l, &x),
+            "{name} R-ENERGY-09 |xᵀLx - Σdiscord|"
+        );
+        assert!(
+            (cell::energy_dense(&ld.concat(), l.nrows, &x) - ew).abs() <= energy_tol(&dis, &l, &x),
+            "{name} dense energy"
+        );
         // H⁰, both routes (R-H0-08)
         let g = co::global_sections(&d, ps).unwrap();
-        assert_eq!(g.ncols() as u64, c["h0_svd"].as_u64().unwrap(), "{name} h0 svd");
-        assert_eq!(co::h0_dim_from_l(&l, pe).unwrap() as u64, c["h0_eig"].as_u64().unwrap(), "{name} h0 eig");
-        let n = d.ncols; let proj: Vec<Vec<f64>> = (0..n).map(|i| (0..n).map(|j| (0..g.ncols()).map(|k| g[(i, k)] * g[(j, k)]).sum()).collect()).collect();
-        if n > 0 { let e = maxdiff(&proj, &mat(&c["proj"])); assert!(e <= 1e-8, "{name} projector {e}"); wp = wp.max(e); }
-        for a in 0..g.ncols() { for b in 0..g.ncols() {
-            let s: f64 = (0..n).map(|i| g[(i, a)] * g[(i, b)]).sum(); assert!((s - if a == b { 1.0 } else { 0.0 }).abs() <= 1e-8, "{name} GᵀG");
-        } }
-        let smax = sheaf_cohom::m1::components(&d).iter().filter_map(|c| co::block_singular_values(&d, c).unwrap().first().copied()).fold(0.0, f64::max);
-        let mut dg2 = 0.0; for k in 0..g.ncols() { let col: Vec<f64> = (0..n).map(|i| g[(i, k)]).collect(); dg2 += d.mul(&col).iter().map(|v| v * v).sum::<f64>(); }
+        assert_eq!(
+            g.ncols() as u64,
+            c["h0_svd"].as_u64().unwrap(),
+            "{name} h0 svd"
+        );
+        assert_eq!(
+            co::h0_dim_from_l(&l, pe).unwrap() as u64,
+            c["h0_eig"].as_u64().unwrap(),
+            "{name} h0 eig"
+        );
+        let n = d.ncols;
+        let proj: Vec<Vec<f64>> = (0..n)
+            .map(|i| {
+                (0..n)
+                    .map(|j| (0..g.ncols()).map(|k| g[(i, k)] * g[(j, k)]).sum())
+                    .collect()
+            })
+            .collect();
+        if n > 0 {
+            let e = maxdiff(&proj, &mat(&c["proj"]));
+            assert!(e <= 1e-8, "{name} projector {e}");
+            wp = wp.max(e);
+        }
+        for a in 0..g.ncols() {
+            for b in 0..g.ncols() {
+                let s: f64 = (0..n).map(|i| g[(i, a)] * g[(i, b)]).sum();
+                assert!(
+                    (s - if a == b { 1.0 } else { 0.0 }).abs() <= 1e-8,
+                    "{name} GᵀG"
+                );
+            }
+        }
+        let smax = sheaf_cohom::m1::components(&d)
+            .iter()
+            .filter_map(|c| co::block_singular_values(&d, c).unwrap().first().copied())
+            .fold(0.0, f64::max);
+        let mut dg2 = 0.0;
+        for k in 0..g.ncols() {
+            let col: Vec<f64> = (0..n).map(|i| g[(i, k)]).collect();
+            dg2 += d.mul(&col).iter().map(|v| v * v).sum::<f64>();
+        }
         assert!(dg2.sqrt() <= 1e-6 * smax.max(1.0), "{name} ‖δG‖");
     }
     println!("M1-PARITY cases={} max|δ|={wd:e} max rel|L|={wl:e} max rel discord={wdis:e} max|E|={we:e} max|P|={wp:e}", cases.len());
@@ -98,34 +233,90 @@ fn m1_parity_random_and_edge_cases() {
 
 #[test]
 fn m1_parity_spec_fixture() {
-    let fx = fixture(); let sp = &fx["spec"];
-    let s: SheafSpec = serde_json::from_str(&std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/m1/spec.json")).unwrap()).unwrap();
+    let fx = fixture();
+    let sp = &fx["spec"];
+    let s: SheafSpec = serde_json::from_str(
+        &std::fs::read_to_string(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/m1/spec.json"),
+        )
+        .unwrap(),
+    )
+    .unwrap();
     let m = sheaf_cli::m1::analyze(&s).unwrap();
-    let shape: Vec<usize> = sp["shape"].as_array().unwrap().iter().map(|v| v.as_u64().unwrap() as usize).collect();
+    let shape: Vec<usize> = sp["shape"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v.as_u64().unwrap() as usize)
+        .collect();
     assert_eq!((m.delta.nrows, m.delta.ncols), (shape[0], shape[1]));
     let mut want = vec![vec![0.0; shape[1]]; shape[0]];
-    for ((r, c), v) in sp["rows"].as_array().unwrap().iter().zip(sp["cols"].as_array().unwrap()).zip(sp["vals"].as_array().unwrap()) {
+    for ((r, c), v) in sp["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .zip(sp["cols"].as_array().unwrap())
+        .zip(sp["vals"].as_array().unwrap())
+    {
         want[r.as_u64().unwrap() as usize][c.as_u64().unwrap() as usize] += v.as_f64().unwrap();
     }
     assert_eq!(m.delta.idx.len() as u64, sp["nnz_delta"].as_u64().unwrap());
-    let e = maxdiff(&dense(&m.delta), &want); assert!(e <= 1e-12, "spec δ {e}");
+    let e = maxdiff(&dense(&m.delta), &want);
+    assert!(e <= 1e-12, "spec δ {e}");
     assert_eq!(m.laplacian.idx.len() as u64, sp["nnz_L"].as_u64().unwrap());
     let wd = check_discord("spec", &m.discord, &f64s(&sp["discord"]));
     let x: Vec<f64> = s.x.iter().flatten().copied().collect();
-    assert!((m.energy - sp["energy"].as_f64().unwrap()).abs() <= energy_tol(&m.discord, &m.laplacian, &x));
-    assert_eq!(m.h0_svd as u64, sp["h0_svd"].as_u64().unwrap()); assert_eq!(m.h0_eig as u64, sp["h0_eig"].as_u64().unwrap());
+    assert!(
+        (m.energy - sp["energy"].as_f64().unwrap()).abs()
+            <= energy_tol(&m.discord, &m.laplacian, &x)
+    );
+    assert_eq!(m.h0_svd as u64, sp["h0_svd"].as_u64().unwrap());
+    assert_eq!(m.h0_eig as u64, sp["h0_eig"].as_u64().unwrap());
     // and the gated crate's own discord agrees (R-RUST-20 bound ABS 1e-9)
-    for (a, b) in m.discord.iter().zip(s.discord()) { assert!((a - b).abs() <= 1e-9 * b.abs().max(1.0)); }
-    println!("M1-PARITY spec max rel discord={wd:e} h0_svd={} h0_eig={} policy: {} | {}", m.h0_svd, m.h0_eig, m.policy_svd, m.policy_eig);
+    for (a, b) in m.discord.iter().zip(s.discord()) {
+        assert!((a - b).abs() <= 1e-9 * b.abs().max(1.0));
+    }
+    println!(
+        "M1-PARITY spec max rel discord={wd:e} h0_svd={} h0_eig={} policy: {} | {}",
+        m.h0_svd, m.h0_eig, m.policy_svd, m.policy_eig
+    );
 }
 
-fn apply(v: &mut Value, op: &Value) {   // same JSON-pointer ops as the gated r_model_mutation_table
-    let path = op["path"].as_str().unwrap(); let (parent, key) = path.rsplit_once('/').unwrap();
-    let tgt = if parent.is_empty() { &mut *v } else { v.pointer_mut(parent).unwrap() };
+fn apply(v: &mut Value, op: &Value) {
+    // same JSON-pointer ops as the gated r_model_mutation_table
+    let path = op["path"].as_str().unwrap();
+    let (parent, key) = path.rsplit_once('/').unwrap();
+    let tgt = if parent.is_empty() {
+        &mut *v
+    } else {
+        v.pointer_mut(parent).unwrap()
+    };
     match op["op"].as_str().unwrap() {
-        "set" => match tgt { Value::Object(m) => { m.insert(key.to_string(), op["value"].clone()); }, Value::Array(a) => { a[key.parse::<usize>().unwrap()] = op["value"].clone(); }, _ => panic!() },
-        "remove" => match tgt { Value::Object(m) => { m.remove(key); }, Value::Array(a) => { a.remove(key.parse::<usize>().unwrap()); }, _ => panic!() },
-        "append" => { v.pointer_mut(path).unwrap().as_array_mut().unwrap().push(op["value"].clone()); },
+        "set" => match tgt {
+            Value::Object(m) => {
+                m.insert(key.to_string(), op["value"].clone());
+            }
+            Value::Array(a) => {
+                a[key.parse::<usize>().unwrap()] = op["value"].clone();
+            }
+            _ => panic!(),
+        },
+        "remove" => match tgt {
+            Value::Object(m) => {
+                m.remove(key);
+            }
+            Value::Array(a) => {
+                a.remove(key.parse::<usize>().unwrap());
+            }
+            _ => panic!(),
+        },
+        "append" => {
+            v.pointer_mut(path)
+                .unwrap()
+                .as_array_mut()
+                .unwrap()
+                .push(op["value"].clone());
+        }
         o => panic!("unknown op {o}"),
     }
 }
@@ -136,29 +327,75 @@ fn apply(v: &mut Value, op: &Value) {   // same JSON-pointer ops as the gated r_
 /// energy, H⁰ both routes, stored-entry counts).
 #[test]
 fn m1_parity_mutation_table() {
-    let fx = fixture(); let table = fx["table"].as_array().unwrap();
-    let base: Value = serde_json::from_str(&std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/m1/spec.json")).unwrap()).unwrap();
-    let rows: Vec<Value> = serde_json::from_str(&std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/m1/mutations.json")).unwrap()).unwrap();
-    assert_eq!(rows.len(), 114); assert_eq!(table.len(), rows.len());
+    let fx = fixture();
+    let table = fx["table"].as_array().unwrap();
+    let base: Value = serde_json::from_str(
+        &std::fs::read_to_string(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/m1/spec.json"),
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    let rows: Vec<Value> = serde_json::from_str(
+        &std::fs::read_to_string(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../fixtures/m1/mutations.json"),
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(rows.len(), 114);
+    assert_eq!(table.len(), rows.len());
     let (mut mismatches, mut compared, mut nonid) = (Vec::new(), 0, 0);
     for (case, py) in rows.iter().zip(table) {
-        let name = case["name"].as_str().unwrap(); assert_eq!(py["name"].as_str().unwrap(), name);
-        let mut v = base.clone(); for op in case["ops"].as_array().unwrap() { apply(&mut v, op); }
+        let name = case["name"].as_str().unwrap();
+        assert_eq!(py["name"].as_str().unwrap(), name);
+        let mut v = base.clone();
+        for op in case["ops"].as_array().unwrap() {
+            apply(&mut v, op);
+        }
         let want = case["rust"].as_str().unwrap();
-        let got = match serde_json::from_value::<SheafSpec>(v) { Err(_) => "serde".to_string(), Ok(s) => match sheaf_cli::m1::analyze(&s) {
-            Err(e) => e, Ok(m) => {
-                if py["models"] == "ok" {
-                    compared += 1;
-                    let x: Vec<f64> = s.x.iter().flatten().copied().collect();
-                    check_discord(name, &m.discord, &f64s(&py["discord"]));
-                    assert!((m.energy - py["energy"].as_f64().unwrap()).abs() <= energy_tol(&m.discord, &m.laplacian, &x), "{name} energy");
-                    assert_eq!((m.h0_svd as u64, m.h0_eig as u64), (py["h0_svd"].as_u64().unwrap(), py["h0_eig"].as_u64().unwrap()), "{name} h0");
-                    assert_eq!((m.delta.idx.len() as u64, m.laplacian.idx.len() as u64), (py["nnz_delta"].as_u64().unwrap(), py["nnz_L"].as_u64().unwrap()), "{name} nnz");
+        let got = match serde_json::from_value::<SheafSpec>(v) {
+            Err(_) => "serde".to_string(),
+            Ok(s) => match sheaf_cli::m1::analyze(&s) {
+                Err(e) => e,
+                Ok(m) => {
+                    if py["models"] == "ok" {
+                        compared += 1;
+                        let x: Vec<f64> = s.x.iter().flatten().copied().collect();
+                        check_discord(name, &m.discord, &f64s(&py["discord"]));
+                        assert!(
+                            (m.energy - py["energy"].as_f64().unwrap()).abs()
+                                <= energy_tol(&m.discord, &m.laplacian, &x),
+                            "{name} energy"
+                        );
+                        assert_eq!(
+                            (m.h0_svd as u64, m.h0_eig as u64),
+                            (
+                                py["h0_svd"].as_u64().unwrap(),
+                                py["h0_eig"].as_u64().unwrap()
+                            ),
+                            "{name} h0"
+                        );
+                        assert_eq!(
+                            (m.delta.idx.len() as u64, m.laplacian.idx.len() as u64),
+                            (
+                                py["nnz_delta"].as_u64().unwrap(),
+                                py["nnz_L"].as_u64().unwrap()
+                            ),
+                            "{name} nnz"
+                        );
+                    }
+                    "ok".to_string()
                 }
-                "ok".to_string()
-            } } };
-        if want == "R-NONID-04" { nonid += 1; }
-        if got != want { mismatches.push(format!("{name}: {got} != {want}")); }
+            },
+        };
+        if want == "R-NONID-04" {
+            nonid += 1;
+        }
+        if got != want {
+            mismatches.push(format!("{name}: {got} != {want}"));
+        }
     }
     assert!(mismatches.is_empty(), "{mismatches:?}");
     assert!(compared >= 20 && nonid >= 5);
@@ -168,36 +405,96 @@ fn m1_parity_mutation_table() {
 /// R-NONID-04 on the m1 path (ADR-016): an identity/identity pair is rejected before any math; one identity side is fine.
 #[test]
 fn m1_path_follows_r_nonid_04() {
-    let mut s: SheafSpec = serde_json::from_str(&std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/m1/spec.json")).unwrap()).unwrap();
-    let d = s.d; let id: Vec<Vec<f64>> = (0..d).map(|i| (0..d).map(|j| if i == j { 1.0 } else { 0.0 }).collect()).collect();
+    let mut s: SheafSpec = serde_json::from_str(
+        &std::fs::read_to_string(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/m1/spec.json"),
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    let d = s.d;
+    let id: Vec<Vec<f64>> = (0..d)
+        .map(|i| (0..d).map(|j| if i == j { 1.0 } else { 0.0 }).collect())
+        .collect();
     let ty = *s.maps.keys().next().unwrap();
     let keep = s.maps[&ty].1.clone();
     s.maps.insert(ty, (id.clone(), keep));
-    assert!(sheaf_cli::m1::analyze(&s).is_ok(), "one identity side is valid");
+    assert!(
+        sheaf_cli::m1::analyze(&s).is_ok(),
+        "one identity side is valid"
+    );
     s.maps.insert(ty, (id.clone(), id));
-    assert_eq!(sheaf_cli::m1::analyze(&s).err().as_deref(), Some("R-NONID-04"));
+    assert_eq!(
+        sheaf_cli::m1::analyze(&s).err().as_deref(),
+        Some("R-NONID-04")
+    );
 }
 
 /// The FFI's policy guard: the m1 H⁰ entry points refuse the non-m1 policies (no silent per-component cut).
 #[test]
 fn m1_h0_requires_contract_policy() {
-    let d = Csr { nrows: 1, ncols: 2, ptr: vec![0, 2], idx: vec![0, 1], val: vec![-1.0, 1.0] };
+    let d = Csr {
+        nrows: 1,
+        ncols: 2,
+        ptr: vec![0, 2],
+        idx: vec![0, 1],
+        val: vec![-1.0, 1.0],
+    };
     assert!(co::global_sections(&d, H0Policy::adr012()).is_err());
     assert!(co::h0_dim_from_l(&cell::laplacian(&d), H0Policy::m1_svd(1e-9)).is_err());
-    assert_eq!(co::global_sections(&d, H0Policy::m1_svd(1e-9)).unwrap().ncols(), 1);
-    assert_eq!(co::h0_dim_from_l(&cell::laplacian(&d), H0Policy::m1_eig(1e-10)).unwrap(), 1);
+    assert_eq!(
+        co::global_sections(&d, H0Policy::m1_svd(1e-9))
+            .unwrap()
+            .ncols(),
+        1
+    );
+    assert_eq!(
+        co::h0_dim_from_l(&cell::laplacian(&d), H0Policy::m1_eig(1e-10)).unwrap(),
+        1
+    );
     // Grok R1 critical (fixed): a wide block's zero-padded singular values count when tol < 0, as in the reference
     // (sheafcore.global_sections([[1, 1]], tol=-1).shape == (2, 0))
-    let w = Csr { nrows: 1, ncols: 2, ptr: vec![0, 2], idx: vec![0, 1], val: vec![1.0, 1.0] };
-    assert_eq!(co::global_sections(&w, H0Policy::m1_svd(-1.0)).unwrap().ncols(), 0);
-    assert_eq!(co::block_singular_values(&w, &co::components(&w)[0]).unwrap().len(), 2);
+    let w = Csr {
+        nrows: 1,
+        ncols: 2,
+        ptr: vec![0, 2],
+        idx: vec![0, 1],
+        val: vec![1.0, 1.0],
+    };
+    assert_eq!(
+        co::global_sections(&w, H0Policy::m1_svd(-1.0))
+            .unwrap()
+            .ncols(),
+        0
+    );
+    assert_eq!(
+        co::block_singular_values(&w, &co::components(&w)[0])
+            .unwrap()
+            .len(),
+        2
+    );
 }
 
 /// Grok R1 (refuted major, pinned): products that cancel are not stored, as in scipy's SpGEMM (nnz 2, not 4).
 #[test]
 fn m1_laplacian_cancellation_pattern() {
     let (fa, fb, fc) = ([1.0], [1.0], [-1.0]);
-    let e = [cell::M1Edge { u: 0, v: 1, de: 1, fu: &fa, fv: &fb }, cell::M1Edge { u: 0, v: 1, de: 1, fu: &fa, fv: &fc }];
+    let e = [
+        cell::M1Edge {
+            u: 0,
+            v: 1,
+            de: 1,
+            fu: &fa,
+            fv: &fb,
+        },
+        cell::M1Edge {
+            u: 0,
+            v: 1,
+            de: 1,
+            fu: &fa,
+            fv: &fc,
+        },
+    ];
     let l = cell::drop_zeros(cell::laplacian(&cell::coboundary(&[1, 1], &e)));
     assert_eq!((l.idx.clone(), l.val.clone()), (vec![0, 1], vec![2.0, 2.0]));
 }
@@ -212,14 +509,32 @@ fn m1_metamorphic_properties_r_meta_10_11_12() {
     let raw: Vec<RawEdge> = vec![
         (0, 1, 2, vec![1.0, -0.5, 0.25, 2.0], vec![1.5, -1.0]),
         (1, 2, 1, vec![0.5], vec![1.0, 0.0, -1.0]),
-        (2, 3, 2, vec![0.5, 1.0, -0.5, 1.0, -0.5, 0.25], vec![2.0, -1.0, 0.5, 1.5]),
+        (
+            2,
+            3,
+            2,
+            vec![0.5, 1.0, -0.5, 1.0, -0.5, 0.25],
+            vec![2.0, -1.0, 0.5, 1.5],
+        ),
         (0, 3, 1, vec![1.0, -0.5], vec![1.0, -0.5]),
     ];
-    let edges: Vec<cell::M1Edge> = raw.iter().map(|(u, v, de, fu, fv)| cell::M1Edge { u: *u, v: *v, de: *de, fu, fv }).collect();
+    let edges: Vec<cell::M1Edge> = raw
+        .iter()
+        .map(|(u, v, de, fu, fv)| cell::M1Edge {
+            u: *u,
+            v: *v,
+            de: *de,
+            fu,
+            fv,
+        })
+        .collect();
     let d = cell::coboundary(&dv, &edges);
     let l = cell::drop_zeros(cell::laplacian(&d));
     let sorted_eigs = |lap: &Csr| {
-        let mut ev: Vec<f64> = co::l_components(lap).iter().flat_map(|g| co::block_eigenvalues(lap, g).unwrap()).collect();
+        let mut ev: Vec<f64> = co::l_components(lap)
+            .iter()
+            .flat_map(|g| co::block_eigenvalues(lap, g).unwrap())
+            .collect();
         ev.sort_by(|a, b| a.total_cmp(b));
         ev
     };
@@ -229,48 +544,110 @@ fn m1_metamorphic_properties_r_meta_10_11_12() {
     // R-META-10: node permutation with F_u <-> F_v swap when orientation flips preserves spec(L).
     let perm = [2usize, 0, 3, 1];
     let mut dv_p = vec![0usize; dv.len()];
-    for (old, &new_i) in perm.iter().enumerate() { dv_p[new_i] = dv[old]; }
-    let edges_p: Vec<cell::M1Edge> = raw.iter().map(|(u, v, de, fu, fv)| {
-        let (pu, pv) = (perm[*u], perm[*v]);
-        if pu < pv { cell::M1Edge { u: pu, v: pv, de: *de, fu, fv } } else { cell::M1Edge { u: pv, v: pu, de: *de, fu: fv, fv: fu } }
-    }).collect();
-    let ev_p = sorted_eigs(&cell::drop_zeros(cell::laplacian(&cell::coboundary(&dv_p, &edges_p))));
+    for (old, &new_i) in perm.iter().enumerate() {
+        dv_p[new_i] = dv[old];
+    }
+    let edges_p: Vec<cell::M1Edge> = raw
+        .iter()
+        .map(|(u, v, de, fu, fv)| {
+            let (pu, pv) = (perm[*u], perm[*v]);
+            if pu < pv {
+                cell::M1Edge {
+                    u: pu,
+                    v: pv,
+                    de: *de,
+                    fu,
+                    fv,
+                }
+            } else {
+                cell::M1Edge {
+                    u: pv,
+                    v: pu,
+                    de: *de,
+                    fu: fv,
+                    fv: fu,
+                }
+            }
+        })
+        .collect();
+    let ev_p = sorted_eigs(&cell::drop_zeros(cell::laplacian(&cell::coboundary(
+        &dv_p, &edges_p,
+    ))));
     assert_eq!(ev.len(), ev_p.len());
     for (a, b) in ev.iter().zip(&ev_p) {
-        assert!((a - b).abs() <= 1e-8 * lmax.max(1.0), "R-META-10: {a} vs {b}");
+        assert!(
+            (a - b).abs() <= 1e-8 * lmax.max(1.0),
+            "R-META-10: {a} vs {b}"
+        );
     }
 
     // R-META-11: adding g = Gc (for any global section in ker δ) preserves every edge's discord within SPEC τ bound.
     let g = co::global_sections(&d, H0Policy::m1_svd(M1_RANK_TOL)).unwrap();
     assert!(g.ncols() >= 1, "test sheaf must have a nontrivial kernel");
-    let smax = co::components(&d).iter().filter_map(|c| co::block_singular_values(&d, c).unwrap().first().copied()).fold(0.0f64, f64::max);
+    let smax = co::components(&d)
+        .iter()
+        .filter_map(|c| co::block_singular_values(&d, c).unwrap().first().copied())
+        .fold(0.0f64, f64::max);
     let tau = 1e-6 * smax.max(1.0);
-    let c_vec: Vec<f64> = (0..g.ncols()).map(|i| if i % 2 == 0 { 0.7 } else { -0.4 }).collect();
+    let c_vec: Vec<f64> = (0..g.ncols())
+        .map(|i| if i % 2 == 0 { 0.7 } else { -0.4 })
+        .collect();
     let c_norm = c_vec.iter().map(|v| v * v).sum::<f64>().sqrt();
     let x: Vec<f64> = (0..d.ncols).map(|i| (i as f64 * 0.37).sin()).collect();
     let mut x2 = x.clone();
-    for i in 0..d.ncols { for j in 0..g.ncols() { x2[i] += g[(i, j)] * c_vec[j]; } }
+    for i in 0..d.ncols {
+        for j in 0..g.ncols() {
+            x2[i] += g[(i, j)] * c_vec[j];
+        }
+    }
     let de: Vec<usize> = edges.iter().map(|e| e.de).collect();
     let dis_x = cell::edge_discord(&d, &x, &de);
     let dis_x2 = cell::edge_discord(&d, &x2, &de);
     for (e, (&a, &b)) in dis_x.iter().zip(&dis_x2).enumerate() {
         let bound = tau * c_norm * (2.0 * a.sqrt() + tau * c_norm) + 1e-12;
-        assert!((b - a).abs() <= bound, "R-META-11 edge {e}: |{b} - {a}| > {bound}");
+        assert!(
+            (b - a).abs() <= bound,
+            "R-META-11 edge {e}: |{b} - {a}| > {bound}"
+        );
     }
 
     // R-META-12: scaling all maps by c (including c <= 0) scales L by c².
     let ld = dense(&l);
     for scale in [-1.0_f64, 0.3, -7.0, 0.0] {
-        let scaled: Vec<RawEdge> = raw.iter()
-            .map(|(u, v, de, fu, fv)| (*u, *v, *de, fu.iter().map(|x| x * scale).collect(), fv.iter().map(|x| x * scale).collect()))
+        let scaled: Vec<RawEdge> = raw
+            .iter()
+            .map(|(u, v, de, fu, fv)| {
+                (
+                    *u,
+                    *v,
+                    *de,
+                    fu.iter().map(|x| x * scale).collect(),
+                    fv.iter().map(|x| x * scale).collect(),
+                )
+            })
             .collect();
-        let es: Vec<cell::M1Edge> = scaled.iter().map(|(u, v, de, fu, fv)| cell::M1Edge { u: *u, v: *v, de: *de, fu, fv }).collect();
-        let ls = dense(&cell::drop_zeros(cell::laplacian(&cell::coboundary(&dv, &es))));
+        let es: Vec<cell::M1Edge> = scaled
+            .iter()
+            .map(|(u, v, de, fu, fv)| cell::M1Edge {
+                u: *u,
+                v: *v,
+                de: *de,
+                fu,
+                fv,
+            })
+            .collect();
+        let ls = dense(&cell::drop_zeros(cell::laplacian(&cell::coboundary(
+            &dv, &es,
+        ))));
         let c2 = scale * scale;
         for i in 0..ld.len() {
             for j in 0..ld.len() {
                 let want = c2 * ld[i][j];
-                assert!((ls[i][j] - want).abs() <= 1e-9 * want.abs() + 1e-9, "R-META-12 scale={scale} ({i},{j}): {} vs {want}", ls[i][j]);
+                assert!(
+                    (ls[i][j] - want).abs() <= 1e-9 * want.abs() + 1e-9,
+                    "R-META-12 scale={scale} ({i},{j}): {} vs {want}",
+                    ls[i][j]
+                );
             }
         }
     }
@@ -280,14 +657,23 @@ fn m1_metamorphic_properties_r_meta_10_11_12() {
 /// components before any dense allocation with an `R-PERF-18:` error message.
 #[test]
 fn m1_perf_18_dense_caps_enforced() {
-    let over_dim = co::M1Comp { rows: vec![0], cols: (0..=co::MAX_DENSE_DIM).collect() };
+    let over_dim = co::M1Comp {
+        rows: vec![0],
+        cols: (0..=co::MAX_DENSE_DIM).collect(),
+    };
     let e = co::check_caps(&[over_dim]).unwrap_err();
     assert!(e.to_string().starts_with("R-PERF-18:"), "{e}");
 
     // Exact SVD byte boundary at n = 5000 (SPEC v1.8): m = 11843 allowed, m = 11844 denied.
-    let at_cap = co::M1Comp { rows: (0..11843).collect(), cols: (0..co::MAX_DENSE_DIM).collect() };
+    let at_cap = co::M1Comp {
+        rows: (0..11843).collect(),
+        cols: (0..co::MAX_DENSE_DIM).collect(),
+    };
     assert!(co::check_caps(&[at_cap]).is_ok());
-    let over_bytes = co::M1Comp { rows: (0..11844).collect(), cols: (0..co::MAX_DENSE_DIM).collect() };
+    let over_bytes = co::M1Comp {
+        rows: (0..11844).collect(),
+        cols: (0..co::MAX_DENSE_DIM).collect(),
+    };
     let e = co::check_caps(&[over_bytes]).unwrap_err();
     assert!(e.to_string().starts_with("R-PERF-18:"), "{e}");
 
@@ -301,11 +687,19 @@ fn m1_perf_18_dense_caps_enforced() {
     let mut idx = Vec::with_capacity(2 * (n - 1));
     let mut val = Vec::with_capacity(2 * (n - 1));
     for i in 0..n - 1 {
-        idx.push(i); val.push(-1.0);
-        idx.push(i + 1); val.push(1.0);
+        idx.push(i);
+        val.push(-1.0);
+        idx.push(i + 1);
+        val.push(1.0);
         ptr.push(idx.len());
     }
-    let d = Csr { nrows: n - 1, ncols: n, ptr, idx, val };
+    let d = Csr {
+        nrows: n - 1,
+        ncols: n,
+        ptr,
+        idx,
+        val,
+    };
     let e_svd = co::global_sections(&d, H0Policy::m1_svd(M1_RANK_TOL)).unwrap_err();
     assert!(e_svd.to_string().starts_with("R-PERF-18:"), "{e_svd}");
     let l = cell::drop_zeros(cell::laplacian(&d));
