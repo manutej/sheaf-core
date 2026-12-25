@@ -54,7 +54,7 @@ fn relative_h0_ignores_explicit_zeros() {
     assert_eq!(rb.dim, 1); assert!(max_resid(&db, &rb.basis) < 1e-14);
 }
 
-/// Audit (P-NUM-02): the m1 H⁰ routes give the same answer with and without explicitly stored zeros.
+/// Audit (P-NUM-02, R-H0-08): the m1 H⁰ routes give the same answer with and without explicitly stored zeros.
 #[test]
 fn m1_h0_invariant_under_explicit_zeros() {
     let clean = Csr { nrows: 2, ncols: 3, ptr: vec![0, 2, 3], idx: vec![0, 1, 2], val: vec![1.0, -1.0, 2.0] };
@@ -88,4 +88,52 @@ fn to_int_refuses_nonfinite_and_inexact() {
         assert_eq!(fp::betti_mod_p_checked(&[faer::Mat::from_fn(1, 1, |_, _| v)], &[1, 1], 2), Err(fp::FpError::NotIntegral));
     }
     assert_eq!(fp::to_int(&faer::Mat::from_fn(1, 1, |_, _| 9007199254740992.0)), Some(vec![vec![9007199254740992i64]]));
+}
+
+/// SHC-012 (NU-01): inconsistent dims/delta shapes or rank_in + rank_out > dims[k] must return an error instead of
+/// panicking or wrapping to a huge usize in release builds.
+#[test]
+fn betti_mod_p_refuses_inconsistent_dims_and_ranks() {
+    // Valid shapes, but d1 * d0 != 0 (not a complex): at k=1, dims[1] = 1 < rin (1) + rout (1) -> used to wrap to usize::MAX in release.
+    let one = faer::Mat::from_fn(1, 1, |_, _| 1.0);
+    assert_eq!(
+        fp::betti_mod_p_checked(&[one.clone(), one.clone()], &[1, 1, 1], 2),
+        Err(fp::FpError::RankConflict { k: 1, dim: 1, rank_in: 1, rank_out: 1 })
+    );
+    assert_eq!(fp::betti_mod_p(&[one.clone(), one.clone()], &[1, 1, 1], 2), None);
+    assert_eq!(fp::betti_fp(&[one.clone(), one], &[1, 1, 1], 2), None);
+
+    // dims smaller than matrix rank -> shape mismatch refused before subtraction.
+    let id2 = faer::Mat::from_fn(2, 2, |i, j| if i == j { 1.0 } else { 0.0 });
+    assert!(matches!(
+        fp::betti_mod_p_checked(&[id2.clone()], &[1, 1], 2),
+        Err(fp::FpError::InconsistentShape(_))
+    ));
+    assert_eq!(fp::betti_mod_p(&[id2.clone()], &[1, 1], 2), None);
+
+    // dims shorter or longer than delta.len() + 1.
+    assert!(matches!(
+        fp::betti_mod_p_checked(&[id2.clone()], &[2], 2),
+        Err(fp::FpError::InconsistentShape(_))
+    ));
+    assert!(matches!(
+        fp::betti_mod_p_checked(&[id2], &[2, 2, 2], 2),
+        Err(fp::FpError::InconsistentShape(_))
+    ));
+
+    // coboundary nrows/ncols disagree with dims even when ranks are 0.
+    let z = faer::Mat::<f64>::zeros(3, 2);
+    assert!(matches!(
+        fp::betti_mod_p_checked(&[z], &[2, 2], 2),
+        Err(fp::FpError::InconsistentShape(_))
+    ));
+
+    // empty dims with empty delta is inconsistent (dims.len() != delta.len() + 1).
+    assert!(matches!(
+        fp::betti_mod_p_checked(&[], &[], 2),
+        Err(fp::FpError::InconsistentShape(_))
+    ));
+
+    // valid 0-complex (no coboundaries, single degree) still works.
+    assert_eq!(fp::betti_mod_p_checked(&[], &[3], 2), Ok(vec![3]));
 }

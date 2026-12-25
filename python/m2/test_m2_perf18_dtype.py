@@ -5,12 +5,12 @@ densified the over-cap block. The shim must raise exactly the reference's prefix
 parity with the reference on small mixed real / imaginary inputs.
 Materialises the same closed-world builder dir as m2_parity.py (shim + pinned loader + library) and imports the shim BY
 FILE PATH (its §6(1) self-insert finds the loader); the reference is python/sheafcore.py.
-usage: <venv>/python python/m2/test_m2_perf18_dtype.py [--loader /path/to/sheaf_native.py] [--lib target/release/libsheaf_cli.so]
-(pytest also collects it; set M2_LOADER / M2_LIB to override the defaults)."""
+usage: <venv>/python python/m2/test_m2_perf18_dtype.py --loader /path/to/sheaf_native.py [--lib target/release/libsheaf_cli.so]
+(pytest also collects it; set M2_LOADER to the pinned sheaf_native.py path, and optionally M2_LIB)."""
 import argparse, importlib.util, os, pathlib, shutil, sys, tempfile, warnings
 import numpy as np, scipy.sparse as sp
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-LOADER = os.environ.get("M2_LOADER", "/home/box/frontier/contracts/m2-native/pinned/sheaf_native.py")
+LOADER = os.environ.get("M2_LOADER")
 LIB = os.environ.get("M2_LIB", str(ROOT / "target/release/libsheaf_cli.so"))
 SHIM = os.environ.get("M2_SHIM", str(ROOT / "python/m2/sheafimpl.py"))
 _mods = {}
@@ -19,6 +19,8 @@ def _by_path(name, path):
     spec = importlib.util.spec_from_file_location(name, path); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m); return m
 def mods():
     if not _mods:
+        if not LOADER:
+            raise RuntimeError("M2_LOADER is not set: pass --loader /path/to/sheaf_native.py or set M2_LOADER")
         d = tempfile.mkdtemp(prefix="m2-perf18-")
         for name, src in (("sheafimpl.py", SHIM), ("sheaf_native.py", LOADER), ("libsheaf_cli.so", LIB)):
             shutil.copyfile(src, os.path.join(d, name))
@@ -76,6 +78,8 @@ def test_longdouble_below_f64_range():                 # a value a float64 cast 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(); ap.add_argument("--loader", default=LOADER); ap.add_argument("--lib", default=LIB)
     ap.add_argument("--shim", default=SHIM); a = ap.parse_args(); LOADER, LIB, SHIM = a.loader, a.lib, a.shim
+    if not LOADER:
+        ap.error("missing pinned loader path: pass --loader /path/to/sheaf_native.py or set M2_LOADER")
     tests = [(k, v) for k, v in sorted(globals().items()) if k.startswith("test_") and callable(v)]; bad = 0
     for k, f in tests:
         try: f(); print("PASS", k)

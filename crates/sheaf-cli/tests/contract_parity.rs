@@ -1,6 +1,6 @@
 //! Bridge sheaf-contract (m1, gated, byte-identical) <-> sheaf-cell through the adapter `sheaf_cli::m1`: on the m1
-//! fixture spec, m1's per-edge `discord()` must equal ||(delta_0 x)_e||^2 from sheaf-cell's coboundary (and
-//! `ops::edge_discord`), and the total must equal x^T L0 x (L0 = delta_0^T delta_0).
+//! fixture spec, m1's per-edge `discord()` must equal ||(delta_0 x)_e||^2 from sheaf-cell's coboundary (R-COB-06,
+//! `ops::edge_discord`), and the total must equal x^T L0 x (L0 = delta_0^T delta_0, R-ENERGY-09).
 use sheaf_cell::{graph, num::sparse::Csr, ops, sheaf::Sheaf};
 use sheaf_contract::SheafSpec;
 
