@@ -25,3 +25,6 @@ sheaf-cell = { path = "crates/sheaf-cell" }
 sheaf-cohom = { path = "crates/sheaf-cohom" }
 sheaf-solve = { path = "crates/sheaf-solve" }
 sheaf-contract = { path = "crates/sheaf-contract" }
+
+[profile.release]
+overflow-checks = true
